@@ -1,15 +1,244 @@
-import { View, Text } from 'react-native';
+import { useState, useCallback, useEffect } from 'react';
+import { View, Text, Pressable, ScrollView } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  User,
+  Bluetooth,
+  Clock,
+  SprayCan,
+  LogOut,
+  Trash2,
+  ChevronRight,
+  ChevronDown,
+} from 'lucide-react-native';
+
+import { useBluetooth } from '@/hooks/useBluetooth';
+import { useDeviceData } from '@/hooks/useDeviceData';
+import { useAuth } from '@/hooks/useAuth';
+import { useAuthStore } from '@/stores/auth.store';
+import { supabase } from '@/lib/supabase';
+import { SprayModeSheet } from '@/components/profile/SprayModeSheet';
+import { ConfirmModal } from '@/components/profile/ConfirmModal';
+
+const SPRAY_LABELS: Record<string, string> = {
+  auto: 'Auto', turbo: 'Turbo', eco: 'Eco', pulse: 'Pulse',
+};
 
 export default function Profile() {
+  const router = useRouter();
+  const { isConnected, disconnect } = useBluetooth();
+  const { sprayMode } = useDeviceData();
+  const { signOut } = useAuth();
+  const user = useAuthStore((s) => s.user);
+
+  const [profileName, setProfileName] = useState('');
+  const [spraySheetOpen, setSpraySheetOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
+
+  // Refresh profile name from DB on every focus
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return;
+      supabase
+        .from('profiles')
+        .select('full_name')
+        .eq('id', user.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.full_name) setProfileName(data.full_name);
+        });
+    }, [user]),
+  );
+
+  const handleLogout = useCallback(async () => {
+    setLogoutModalOpen(false);
+    try {
+      await signOut();
+    } finally {
+      router.replace('/');
+    }
+  }, [signOut, router]);
+
+  const handleDisconnect = useCallback(async () => {
+    setDisconnectModalOpen(false);
+    try {
+      await disconnect();
+    } catch {
+      // disconnect already shows toast
+    }
+  }, [disconnect]);
+
   return (
-    <SafeAreaView className="flex-1 bg-surface">
-      <View className="flex-1 items-center justify-center px-6">
-        <Text className="text-foreground text-2xl font-bold">Profile</Text>
-        <Text className="text-foreground-secondary text-base mt-2">
-          Settings — Coming Soon
-        </Text>
+    <View className="flex-1 bg-surface">
+      {/* Hero gradient */}
+      <View className="h-[297px] w-full absolute top-0">
+        <LinearGradient
+          colors={['rgba(0,0,0,0.5)', '#000000']}
+          locations={[0, 1]}
+          className="absolute inset-0"
+        />
       </View>
-    </SafeAreaView>
+
+      <SafeAreaView className="flex-1" edges={['top']}>
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="px-[24px] pb-[120px]"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header: Name + Edit tag + Avatar */}
+          <View className="flex-row items-center justify-between mt-[43px]">
+            <View className="gap-[6px]">
+              <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground">
+                {profileName || 'User'}
+              </Text>
+              <Pressable
+                onPress={() => router.push('/edit-profile')}
+                className="bg-surface-secondary rounded-[12px] px-[12px] py-[6px] self-start"
+              >
+                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-light">
+                  Edit profile
+                </Text>
+              </Pressable>
+            </View>
+            <View className="size-[70px] rounded-full bg-surface-secondary items-center justify-center overflow-hidden">
+              <User size={40} color="#A4A7AE" />
+            </View>
+          </View>
+
+          {/* Cards section */}
+          <View className="gap-[18px] mt-[32px]">
+            {/* Device status card */}
+            <View
+              className="rounded-[16px] p-[16px] gap-[24px] overflow-hidden"
+              style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'white' }}
+            >
+              <View className="flex-row items-center justify-between">
+                <View className="gap-[12px]">
+                  <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-white">
+                    Device status
+                  </Text>
+                  <View className="flex-row items-center gap-[6px] bg-surface-secondary rounded-[25px] px-[12px] py-[6px]">
+                    <View className={`size-[12px] rounded-full ${isConnected ? 'bg-btn-primary' : 'bg-btn-destructive'}`} />
+                    <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+                      {isConnected ? 'Connected' : 'Not connected'}
+                    </Text>
+                  </View>
+                </View>
+                <View className="h-[68px] w-[38px] items-center justify-center">
+                  <Bluetooth size={24} color={isConnected ? '#85E13A' : '#A4A7AE'} />
+                </View>
+              </View>
+              <Pressable
+                onPress={() => isConnected ? setDisconnectModalOpen(true) : router.push('/setup/scan-devices' as any)}
+                className="bg-surface-darker rounded-[8px] p-[10px] items-center"
+              >
+                <Text
+                  className={`font-inter text-[16px] leading-[22px] tracking-[-0.18px] ${isConnected ? 'text-btn-destructive' : 'text-btn-primary'}`}
+                >
+                  {isConnected ? 'Disconnect' : 'Connect'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* History row */}
+            <Pressable
+              onPress={() => router.push('/monitor-history')}
+              className="rounded-[16px] p-[16px] overflow-hidden"
+              style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'white' }}
+            >
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center gap-[8px]">
+                  <Clock size={16} color="#FDFDFD" />
+                  <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-white">
+                    History
+                  </Text>
+                </View>
+                <ChevronRight size={16} color="#A4A7AE" />
+              </View>
+            </Pressable>
+
+            {/* Spray mode row */}
+            <Pressable
+              onPress={() => setSpraySheetOpen(true)}
+              className="rounded-[16px] p-[16px] overflow-hidden"
+              style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'white' }}
+            >
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-start gap-[8px]">
+                  <View className="bg-surface-darker rounded-[6px] p-[4px]">
+                    <SprayCan size={16} color="#FDFDFD" />
+                  </View>
+                  <View className="gap-[4px]">
+                    <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+                      Spray mode
+                    </Text>
+                    <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-white">
+                      {SPRAY_LABELS[sprayMode] ?? sprayMode}
+                    </Text>
+                  </View>
+                </View>
+                <ChevronDown size={16} color="#A4A7AE" />
+              </View>
+            </Pressable>
+          </View>
+
+          {/* Logout + Delete section */}
+          <View className="border border-white rounded-[16px] p-[12px] gap-[12px] mt-[24px]">
+            <Pressable
+              onPress={() => setLogoutModalOpen(true)}
+              className="flex-row items-center justify-between"
+            >
+              <View className="flex-row items-center gap-[8px]">
+                <LogOut size={16} color="#FDFDFD" />
+                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-white">
+                  Logout
+                </Text>
+              </View>
+              <ChevronRight size={16} color="#A4A7AE" />
+            </Pressable>
+            <View className="h-[0.5px] bg-app-border" />
+            <Pressable
+              onPress={() => router.push('/delete-account')}
+              className="flex-row items-center justify-between"
+            >
+              <View className="flex-row items-center gap-[8px]">
+                <Trash2 size={16} color="#FDFDFD" />
+                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-white">
+                  Delete account
+                </Text>
+              </View>
+              <ChevronRight size={16} color="#A4A7AE" />
+            </Pressable>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+
+      {/* Modals */}
+      <SprayModeSheet isOpen={spraySheetOpen} onClose={() => setSpraySheetOpen(false)} />
+      <ConfirmModal
+        isOpen={logoutModalOpen}
+        onClose={() => setLogoutModalOpen(false)}
+        icon={LogOut}
+        title="Logout?"
+        body="You're about to log out. Don't worry — you can sign back in whenever you like."
+        confirmLabel="Logout"
+        confirmVariant="destructive"
+        onConfirm={handleLogout}
+      />
+      <ConfirmModal
+        isOpen={disconnectModalOpen}
+        onClose={() => setDisconnectModalOpen(false)}
+        icon={Bluetooth}
+        title="Disconnect device"
+        body="Once you disconnect, this device will no longer send data to your account. You can reconnect anytime."
+        confirmLabel="Disconnect"
+        confirmVariant="destructive"
+        onConfirm={handleDisconnect}
+      />
+    </View>
   );
 }
