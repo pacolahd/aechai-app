@@ -1,0 +1,141 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===========================================
+   AeChai Dark Theme — CSS Variables
+   Extracted from Figma design (file IVYFeaPvEXwynAL95FIeMF)
+
+   Key discovery: The design uses COLD/blue-tinted dark grays,
+   not neutral grays. All gray tones have a slight blue cast.
+   =========================================== */
+
+:root {
+  /* Surface / Background */
+  --color-surface: 0 0 0;               /* #000000 — base/black, main background */
+  --color-surface-secondary: 24 29 39;   /* #181D27 — gray-light/900, cards/inputs */
+  --color-surface-card: 24 29 39;        /* #181D27 — same as secondary */
+
+  /* Foreground / Text */
+  --color-foreground: 253 253 253;       /* #FDFDFD — gray-light/25, headings */
+  --color-foreground-secondary: 213 215 218; /* #D5D7DA — gray-light/300, body text */
+  --color-foreground-muted: 164 167 174; /* #A4A7AE — gray-light/400, placeholders/secondary */
+
+  /* Borders */
+  --color-app-border: 37 43 55;          /* #252B37 — gray-light/800 */
+  --color-app-border-light: 55 63 81;    /* #373F51 — slightly lighter */
+
+  /* Buttons */
+  --color-btn-primary: 199 206 161;      /* #C7CEA1 — green-light/500, main CTA */
+  --color-btn-primary-text: 37 43 55;    /* #252B37 — gray-light/800, text on CTA */
+  --color-btn-destructive: 240 68 56;    /* #F04438 — error/500 */
+  --color-btn-destructive-text: 253 253 253; /* #FDFDFD — gray-light/25 */
+
+  /* Secondary button (Sign Up on onboarding) */
+  --color-btn-secondary: 24 29 39;       /* #181D27 — gray-light/900 */
+  --color-btn-secondary-text: 255 255 255; /* #FFFFFF */
+
+  /* Additional gray scale tokens from Figma */
+  --color-surface-darker: 10 13 18;      /* #0A0D12 — gray-light/950 */
+  --color-foreground-light: 233 234 235; /* #E9EAEB — gray-light/200 */
+  --color-foreground-bright: 245 245 245; /* #F5F5F5 — gray-light/100 */
+  --color-foreground-near-white: 250 250 250; /* #FAFAFA — gray-light/50 */
+
+  /* Full gray-light scale from Figma (cold/blue-tinted) */
+  --color-gray-500: 113 118 128;         /* #717680 — gray-light/500, OTP borders */
+  --color-gray-700: 65 70 81;            /* #414651 — gray-light/700, progress bar track */
+
+  /* Yellow scale (dashboard AQI moderate, spray level) */
+  --color-yellow-300: 246 188 47;        /* #F6BC2F — "Moderate" badge, spray % */
+  --color-yellow-500: 185 117 2;         /* #B97502 — spray level bar fill */
+
+  /* Device status */
+  --color-device-connected: 133 225 58;  /* #85E13A — green-light/400, device LED glow */
+
+  /* SOS button */
+  --color-sos-bg: 255 0 0;              /* red — SOS button bg */
+  --color-sos-border: 255 52 52;         /* #FF3434 — SOS button border */
+  --color-fine-bg: 102 198 28;           /* #66C61C — "I'm fine" button bg */
+  --color-fine-border: 156 247 85;       /* #9CF755 — "I'm fine" button border */
+
+  /* Tab Bar */
+  --color-tab-active: 253 253 253;       /* #FDFDFD — gray-light/25 */
+  --color-tab-bar-bg: 0 0 0;            /* #000000 — matches bg */
+  --color-tab-bar-border: 37 43 55;      /* #252B37 — gray-light/800 */
+  --color-tab-active-text: 255 255 255;
+  --color-tab-inactive-text: 164 167 174; /* #A4A7AE — gray-light/400 */
+
+  /* Inputs */
+  --color-input-bg: 24 29 39;           /* #181D27 — gray-light/900 */
+  --color-input-border: 37 43 55;        /* #252B37 — gray-light/800 */
+  --color-input-placeholder: 164 167 174; /* #A4A7AE — gray-light/400 */
+
+  /* AQI Status Colors (from Figma dashboard screens) */
+  --color-aqi-good: 199 206 161;        /* #C7CEA1 — green-light/500 (inferred) */
+  --color-aqi-moderate: 246 188 47;     /* #F6BC2F — yellow/300 (from dashboard) */
+  --color-aqi-unhealthy: 240 68 56;     /* #F04438 — error/500 (from dashboard) */
+  --color-aqi-hazardous: 220 38 38;     /* #DC2626 — darker red (not in Figma, extrapolated) */
+
+  /* Accent */
+  --color-accent: 199 206 161;          /* #C7CEA1 — green-light/500 */
+
+  /* ===========================================
+     GlueStack UI Color Scales
+     =========================================== */
+
+  /* Primary — olive/green tones from green-light scale */
+  --color-primary-0: 70 75 40;
+  --color-primary-50: 90 96 55;
+  --color-primary-100: 110 117 70;
+  --color-primary-200: 130 138 90;
+  --color-primary-300: 155 162 115;
+  --color-primary-400: 175 182 140;
+  --color-primary-500: 199 206 161;       /* #C7CEA1 — main CTA */
+  --color-primary-600: 210 216 178;
+  --color-primary-700: 220 225 195;
+  --color-primary-800: 232 236 212;
+  --color-primary-900: 244 246 232;
+  --color-primary-950: 250 251 245;
+
+  /* Error — red */
+  --color-error-0: 255 245 245;
+  --color-error-50: 254 226 226;
+  --color-error-100: 254 202 202;
+  --color-error-200: 252 165 165;
+  --color-error-300: 248 113 113;
+  --color-error-400: 239 68 68;
+  --color-error-500: 220 38 38;
+  --color-error-600: 185 28 28;
+  --color-error-700: 153 27 27;
+  --color-error-800: 127 29 29;
+  --color-error-900: 100 20 20;
+  --color-error-950: 69 10 10;
+
+  /* Success — green */
+  --color-success-0: 240 253 244;
+  --color-success-50: 220 252 231;
+  --color-success-100: 187 247 208;
+  --color-success-200: 134 239 172;
+  --color-success-300: 74 222 128;
+  --color-success-400: 34 197 94;
+  --color-success-500: 22 163 74;
+  --color-success-600: 21 128 61;
+  --color-success-700: 22 101 52;
+  --color-success-800: 20 83 45;
+  --color-success-900: 14 64 32;
+  --color-success-950: 5 46 22;
+
+  /* Warning — yellow/amber */
+  --color-warning-0: 255 251 235;
+  --color-warning-50: 254 243 199;
+  --color-warning-100: 253 230 138;
+  --color-warning-200: 252 211 77;
+  --color-warning-300: 251 191 36;
+  --color-warning-400: 245 158 11;
+  --color-warning-500: 234 179 8;
+  --color-warning-600: 202 138 4;
+  --color-warning-700: 161 98 7;
+  --color-warning-800: 133 77 14;
+  --color-warning-900: 113 63 18;
+  --color-warning-950: 78 42 8;
+}

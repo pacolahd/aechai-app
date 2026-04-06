@@ -1,0 +1,42 @@
+import { create } from 'zustand';
+
+export type HealthCondition = 'asthma' | 'copd' | 'lung_cancer' | 'tuberculosis' | 'other';
+
+interface OnboardingState {
+  fullName: string;
+  healthCondition: HealthCondition | null;
+  deviceConnected: boolean;
+  deviceName: string | null;
+  deviceBleId: string | null;
+  locationAllowed: boolean;
+
+  setFullName: (name: string) => void;
+  setHealthCondition: (condition: HealthCondition) => void;
+  setDeviceConnected: (connected: boolean, name?: string, bleId?: string) => void;
+  setLocationAllowed: (allowed: boolean) => void;
+  reset: () => void;
+}
+
+export const useOnboardingStore = create<OnboardingState>((set) => ({
+  fullName: '',
+  healthCondition: null,
+  deviceConnected: false,
+  deviceName: null,
+  deviceBleId: null,
+  locationAllowed: false,
+
+  setFullName: (fullName) => set({ fullName }),
+  setHealthCondition: (healthCondition) => set({ healthCondition }),
+  setDeviceConnected: (deviceConnected, deviceName, deviceBleId) =>
+    set({ deviceConnected, deviceName: deviceName ?? null, deviceBleId: deviceBleId ?? null }),
+  setLocationAllowed: (locationAllowed) => set({ locationAllowed }),
+  reset: () =>
+    set({
+      fullName: '',
+      healthCondition: null,
+      deviceConnected: false,
+      deviceName: null,
+      deviceBleId: null,
+      locationAllowed: false,
+    }),
+}));
