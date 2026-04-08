@@ -6,9 +6,16 @@ import type { ScannedDevice } from '@/stores/bluetooth.store';
 
 interface DeviceScannerProps {
   onDeviceConnected?: () => void;
+  /**
+   * Optional skip handler. When provided, a "Skip for now" link is rendered
+   * below the Scan Again button in the "no devices found" empty state. Used
+   * by the onboarding flow so users without a device can continue. NOT passed
+   * by the dashboard reconnect flow (no valid skip target).
+   */
+  onSkip?: () => void;
 }
 
-export function DeviceScanner({ onDeviceConnected }: DeviceScannerProps) {
+export function DeviceScanner({ onDeviceConnected, onSkip }: DeviceScannerProps) {
   const {
     adapterState,
     status,
@@ -31,9 +38,22 @@ export function DeviceScanner({ onDeviceConnected }: DeviceScannerProps) {
     }
   };
 
-  const handleOpenSettings = () => {
+  // When permission is denied, we want the AeChai app's permissions page (where the
+  // user can toggle Bluetooth access on). When the adapter is OFF, we want the
+  // general iOS Settings app so the user can navigate to Settings → Bluetooth themselves.
+  // Note: iOS no longer reliably honors `App-Prefs:Bluetooth` deep links from
+  // App Store builds, so the best we can do for "off" is the general Settings root.
+  const handleOpenAppPermissions = () => {
+    Linking.openSettings();
+  };
+
+  const handleOpenSystemSettings = () => {
     if (Platform.OS === 'ios') {
-      Linking.openURL('app-settings:');
+      // App-Prefs:root opens the iOS Settings app at the top level on most builds.
+      // If it fails (App Store-signed builds may block it), fall back to app-specific.
+      Linking.openURL('App-Prefs:root=Bluetooth').catch(() => {
+        Linking.openURL('App-Prefs:').catch(() => Linking.openSettings());
+      });
     } else {
       Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => {
         Linking.openSettings();
@@ -55,7 +75,9 @@ export function DeviceScanner({ onDeviceConnected }: DeviceScannerProps) {
             : 'AeChai needs permission to use Bluetooth. Please enable it in your device settings.'}
         </Text>
         <Pressable
-          onPress={handleOpenSettings}
+          onPress={
+            adapterState === 'off' ? handleOpenSystemSettings : handleOpenAppPermissions
+          }
           className="mt-[24px] bg-btn-primary rounded-[24px] px-[24px] py-[14px]"
         >
           <Text className="font-inter-semibold text-[14px] text-btn-primary-text">
@@ -133,7 +155,7 @@ export function DeviceScanner({ onDeviceConnected }: DeviceScannerProps) {
           Looking for devices...
         </Text>
         <Text className="font-inter text-[14px] leading-[20px] text-foreground-muted mt-[8px] text-center">
-          Make sure your air quality monitor is powered on and nearby.
+          Make sure your AeChai air quality monitor is powered on and nearby.
         </Text>
       </View>
     );
@@ -148,17 +170,27 @@ export function DeviceScanner({ onDeviceConnected }: DeviceScannerProps) {
           No devices found
         </Text>
         <Text className="font-inter text-[14px] leading-[20px] text-foreground-muted mt-[8px] text-center">
-          Make sure your air quality monitor is powered on and nearby, then try again.
+          Make sure your AeChai air quality monitor is powered on and nearby, then try again.
         </Text>
         <Pressable
           onPress={scan}
-          className="mt-[24px] bg-btn-primary rounded-[24px] px-[24px] py-[14px] flex-row items-center gap-[8px]"
+          className="mt-[24px] bg-btn-primary rounded-[18px] px-[24px] py-[14px] flex-row items-center gap-[8px]"
         >
           <RefreshCw size={16} color="#252B37" />
           <Text className="font-inter-semibold text-[14px] text-btn-primary-text">
             Scan Again
           </Text>
         </Pressable>
+        {onSkip && (
+          <Pressable
+            onPress={onSkip}
+            className="mt-[12px] h-[48px] items-center justify-center rounded-[18px] px-[32px]"
+          >
+            <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+              I'll do this later
+            </Text>
+          </Pressable>
+        )}
       </View>
     );
   }

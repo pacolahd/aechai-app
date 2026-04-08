@@ -23,6 +23,12 @@ export default function SetupScanDevices() {
     router.replace('/setup/device-connected');
   };
 
+  const handleSkip = () => {
+    // User can pair from the dashboard later. Onboarding store's deviceConnected
+    // stays false; review screen + dashboard handle the un-paired state.
+    router.replace('/setup/location-permission');
+  };
+
   return (
     <View className="flex-1 bg-surface">
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
@@ -35,8 +41,10 @@ export default function SetupScanDevices() {
             </View>
           </View>
 
-          {/* Device scanner handles all states */}
-          <DeviceScanner onDeviceConnected={handleDeviceConnected} />
+          {/* Device scanner handles all states.
+              `onSkip` is only passed in this onboarding context — dashboard
+              reconnect flows omit it so users can't bail out of pairing there. */}
+          <DeviceScanner onDeviceConnected={handleDeviceConnected} onSkip={handleSkip} />
         </View>
       </SafeAreaView>
     </View>

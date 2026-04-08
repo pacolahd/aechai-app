@@ -1,12 +1,11 @@
-import { View, Text } from 'react-native';
+import { View, Text, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import { CheckCircle } from 'lucide-react-native';
 
 import { BackButton } from '@/components/ui/BackButton';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Button } from '@/components/ui/Button';
+import { SetupHero } from '@/components/ui/SetupHero';
 import { useOnboardingStore } from '@/stores/onboarding.store';
 import { useBluetoothStore } from '@/stores/bluetooth.store';
 
@@ -26,18 +25,12 @@ export default function SetupDeviceConnected() {
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Hero gradient */}
-      <View className="h-[360px] w-full absolute top-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      {/* Mountain hero — top 360px */}
+      <SetupHero />
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
-        <View className="flex-1 px-[24px]">
-          {/* Back button + Progress bar */}
+        {/* Top — progress bar + header on top of the hero */}
+        <View className="px-[24px]">
           <View className="flex-row items-center gap-[8px] pt-[18px]">
             <BackButton />
             <View className="flex-1">
@@ -45,7 +38,6 @@ export default function SetupDeviceConnected() {
             </View>
           </View>
 
-          {/* Header */}
           <View className="gap-[12px] mt-[24px]">
             <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground">
               Device connected
@@ -54,16 +46,16 @@ export default function SetupDeviceConnected() {
               Your AeChai device is now paired and ready to monitor air quality in real time.
             </Text>
           </View>
+        </View>
 
-          {/* Device illustration placeholder with green glow */}
-          <View className="flex-1 items-center justify-center">
-            <View className="items-center">
-              <View className="absolute size-[200px] rounded-full bg-device-connected/20" />
-              <View className="size-[140px] rounded-full bg-surface-secondary items-center justify-center">
-                <CheckCircle size={64} color="#85E13A" />
-              </View>
-            </View>
-          </View>
+        {/* Middle — device, anchored toward the top of the body region (closer to
+            the header text). resizeMode="contain" preserves aspect ratio. */}
+        <View className="flex-1 items-center justify-start w-full pt-[8px]">
+          <Image
+            source={require('@/assets/images/device-illustration-connected.png')}
+            style={{ width: '100%', height: '85%' }}
+            resizeMode="contain"
+          />
         </View>
 
         {/* CTA */}

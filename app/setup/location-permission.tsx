@@ -2,20 +2,21 @@ import { useState, useRef, useEffect } from 'react';
 import { View, Text, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import MapView from 'react-native-maps';
 import * as Location from 'expo-location';
 import Toast from 'react-native-toast-message';
+import { MapPin } from 'lucide-react-native';
 
 import { BackButton } from '@/components/ui/BackButton';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Button } from '@/components/ui/Button';
+import { SetupHero } from '@/components/ui/SetupHero';
 import { useOnboardingStore } from '@/stores/onboarding.store';
 
-// Default region (zoomed out)
+// Default region (zoomed out, Accra fallback)
 const DEFAULT_REGION = {
-  latitude: 6.5244,
-  longitude: 3.3792,
+  latitude: 5.6037,
+  longitude: -0.187,
   latitudeDelta: 0.5,
   longitudeDelta: 0.5,
 };
@@ -35,26 +36,24 @@ const DARK_MAP_STYLE = [
 export default function SetupLocationPermission() {
   const router = useRouter();
   const { setLocationAllowed } = useOnboardingStore();
-  const [loading, setLoading] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const [permissionGranted, setPermissionGranted] = useState(false);
+  const [address, setAddress] = useState<string | null>(null);
   const mapRef = useRef<MapView>(null);
-  const navTimeout = useRef<ReturnType<typeof setTimeout>>(null);
   const mounted = useRef(true);
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       mounted.current = false;
-      if (navTimeout.current) clearTimeout(navTimeout.current);
     };
   }, []);
 
-  const navigateToReview = () => {
+  const goToReview = () => {
     if (mounted.current) router.push('/setup/review');
   };
 
   const handleAllow = async () => {
-    setLoading(true);
+    setRequesting(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (!mounted.current) return;
@@ -68,14 +67,11 @@ export default function SetupLocationPermission() {
           text1: 'Location not granted',
           text2: 'You can enable it later in Settings.',
         });
-        setLoading(false);
-        navigateToReview();
+        setRequesting(false);
         return;
       }
 
-      // Permission granted — get position with timeout
-      setPermissionGranted(true);
-
+      // Get position with timeout so a stuck GPS doesn't hang the screen
       let position: Location.LocationObject;
       try {
         position = await Promise.race([
@@ -85,9 +81,12 @@ export default function SetupLocationPermission() {
           ),
         ]);
       } catch {
-        // GPS timed out — still granted, just skip animation
-        setLoading(false);
-        navigateToReview();
+        // GPS timed out — still mark as granted, show map at default region
+        if (!mounted.current) return;
+        setPermissionGranted(true);
+        setAddress('Location enabled');
+        setLocationAllowed(true, 'Location enabled');
+        setRequesting(false);
         return;
       }
 
@@ -95,7 +94,7 @@ export default function SetupLocationPermission() {
 
       const { latitude, longitude } = position.coords;
 
-      // Animate map zoom
+      // Animate map zoom to user's actual location
       mapRef.current?.animateToRegion(
         {
           latitude,
@@ -106,36 +105,50 @@ export default function SetupLocationPermission() {
         1200,
       );
 
-      // Navigate after animation completes — keep loading true to prevent double-tap
-      navTimeout.current = setTimeout(() => {
-        if (mounted.current) {
-          setLoading(false);
-          navigateToReview();
+      setPermissionGranted(true);
+
+      // Reverse-geocode for a pretty address label. This is best-effort.
+      let resolvedAddress = 'Your current location';
+      try {
+        const results = await Location.reverseGeocodeAsync({ latitude, longitude });
+        if (!mounted.current) return;
+        const place = results[0];
+        if (place) {
+          // Build a sensible label: prefer "neighbourhood, city" or fall back to country
+          const parts = [place.name, place.city || place.subregion, place.country].filter(
+            Boolean,
+          );
+          // De-dup consecutive identical parts (e.g. when name === city)
+          const dedup: string[] = [];
+          for (const p of parts) {
+            if (!dedup.includes(p as string)) dedup.push(p as string);
+          }
+          resolvedAddress = dedup.slice(0, 2).join(', ') || 'Your current location';
         }
-      }, 1800);
+      } catch {
+        // fall back to default
+      }
+
+      setAddress(resolvedAddress);
+      // Persist the address to onboarding store so the review screen can show it.
+      setLocationAllowed(true, resolvedAddress);
+
+      setRequesting(false);
     } catch {
       if (!mounted.current) return;
       setLocationAllowed(false);
-      setLoading(false);
-      navigateToReview();
+      setRequesting(false);
     }
   };
 
   const handleSkip = () => {
     setLocationAllowed(false);
-    navigateToReview();
+    goToReview();
   };
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Hero gradient */}
-      <View className="h-[360px] w-full absolute top-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      <SetupHero />
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
         <View className="flex-1 px-[24px]">
@@ -148,8 +161,8 @@ export default function SetupLocationPermission() {
           </View>
 
           {/* Map in rounded pill container */}
-          <View className="items-center mt-[24px]">
-            <View className="w-full h-[305px] rounded-[500px] overflow-hidden">
+          <View className="items-center mt-[34px]">
+            <View className="w-full h-[305px] rounded-full overflow-hidden">
               <MapView
                 ref={mapRef}
                 style={{ width: '100%', height: '100%' }}
@@ -167,26 +180,49 @@ export default function SetupLocationPermission() {
             </View>
           </View>
 
-          {/* Text — centered */}
-          <View className="gap-[12px] mt-[24px]">
-            <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground text-center">
-              Enable location access
-            </Text>
-            <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-foreground-muted text-center">
-              We use your live location to monitor air quality around you and alert you when levels become unsafe.
-            </Text>
-          </View>
+          {/* Text — switches between "request access" and "location confirmed" */}
+          {permissionGranted && address ? (
+            <View className="gap-[12px] mt-[24px] items-center">
+              <View className="flex-row items-center gap-[6px]">
+                <MapPin size={16} color="#C7CEA1" />
+                <Text className="font-inter-medium text-[12px] uppercase tracking-[1px] text-btn-primary">
+                  Location enabled
+                </Text>
+              </View>
+              <Text className="font-inter-semibold text-[24px] leading-[30px] text-foreground text-center">
+                {address}
+              </Text>
+              <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted text-center">
+                We'll use this to monitor air quality around you.
+              </Text>
+            </View>
+          ) : (
+            <View className="gap-[12px] mt-[24px]">
+              <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground text-center">
+                Enable location access
+              </Text>
+              <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-foreground-muted text-center">
+                We use your live location to monitor air quality around you and alert you when levels become unsafe.
+              </Text>
+            </View>
+          )}
         </View>
 
-        {/* Buttons */}
+        {/* Buttons — Allow + Skip BEFORE permission, single Continue AFTER */}
         <View className="items-center gap-[16px] pb-[40px]">
-          <Button title="Allow location" onPress={handleAllow} loading={loading} />
-          <Button
-            title="Skip for now"
-            variant="secondary"
-            onPress={handleSkip}
-            disabled={loading}
-          />
+          {permissionGranted ? (
+            <Button title="Continue" onPress={goToReview} />
+          ) : (
+            <>
+              <Button title="Allow location" onPress={handleAllow} loading={requesting} />
+              <Button
+                title="Skip for now"
+                variant="secondary"
+                onPress={handleSkip}
+                disabled={requesting}
+              />
+            </>
+          )}
         </View>
       </SafeAreaView>
     </View>

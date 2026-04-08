@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import Toast from 'react-native-toast-message';
 
 import { BackButton } from '@/components/ui/BackButton';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Button } from '@/components/ui/Button';
+import { SetupHero } from '@/components/ui/SetupHero';
 import { useOnboardingStore, type HealthCondition } from '@/stores/onboarding.store';
 
 const CONDITIONS: { label: string; value: HealthCondition }[] = [
@@ -34,14 +34,7 @@ export default function SetupHealthCondition() {
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Hero gradient */}
-      <View className="h-[360px] w-full absolute top-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      <SetupHero />
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
         <View className="flex-1 px-[24px]">
@@ -71,7 +64,7 @@ export default function SetupHealthCondition() {
                 <Pressable
                   key={value}
                   onPress={() => setSelected(value)}
-                  className={`flex-row items-center gap-[8px] h-[48px] px-[14px] rounded-[50px] bg-surface-secondary ${
+                  className={`flex-row items-center gap-[8px] h-[48px] px-[14px] rounded-[18px] bg-surface-secondary ${
                     selected === value ? 'border border-btn-primary' : ''
                   }`}
                 >

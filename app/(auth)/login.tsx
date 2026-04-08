@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import {
   View, Text, Pressable, ScrollView,
-  KeyboardAvoidingView, Platform, Keyboard,
+  KeyboardAvoidingView, Platform, Keyboard, Image, ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Apple } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 
 import { Button } from '@/components/ui/Button';
@@ -14,7 +13,7 @@ import { useAuth } from '@/hooks/useAuth';
 
 export default function Login() {
   const router = useRouter();
-  const { signInWithEmail, signInWithGoogle, signInWithApple, loading } = useAuth();
+  const { signInWithEmail, signInWithGoogle, signInWithApple, loading, loadingMethod } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -64,10 +63,13 @@ export default function Login() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* Logo placeholder */}
-            <View className="h-[43px] w-[77px] items-center justify-center mb-[24px]">
-              <Text className="font-inter-medium text-[16px] text-btn-primary">AeChai</Text>
-            </View>
+            {/* Logo */}
+            <Image
+              source={require('@/assets/images/logo.png')}
+              className="h-[64px] w-[120px] mb-[24px]"
+              resizeMode="contain"
+            />
+
 
             {/* Header */}
             <View className="w-full gap-[16px] items-center mb-[24px]">
@@ -101,13 +103,18 @@ export default function Login() {
 
               {/* Log in CTA + Forgot password */}
               <View className="items-center gap-[12px]">
-                <Button title="Log in" onPress={handleLogin} loading={loading} />
+                <Button
+                  title="Log in"
+                  onPress={handleLogin}
+                  loading={loadingMethod === 'signIn'}
+                  disabled={loading && loadingMethod !== 'signIn'}
+                />
                 <Pressable
                   onPress={() => router.push({
                     pathname: '/(auth)/forgot-password',
                     params: email.trim() ? { email: email.trim() } : undefined,
                   })}
-                  className="h-[48px] items-center justify-center rounded-[50px] px-[32px]"
+                  className="h-[48px] items-center justify-center rounded-[18px] px-[32px]"
                 >
                   <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
                     Forgot password?
@@ -127,16 +134,25 @@ export default function Login() {
               <View className="flex-1 h-[0.5px] bg-foreground-muted" />
             </View>
 
-            {/* SSO Buttons */}
+            {/* SSO Buttons — when this specific button is in flight, swap its
+                icon for a spinner. Other buttons stay disabled but visually idle. */}
             <View className="w-full gap-[12px]">
               {Platform.OS === 'ios' && (
                 <Pressable
                   onPress={handleAppleSignIn}
                   disabled={loading}
-                  className="w-full h-[48px] flex-row items-center justify-center rounded-[50px] gap-[8px]"
+                  className="w-full h-[48px] flex-row items-center justify-center rounded-[18px] gap-[8px] border-[0.5px] border-foreground-muted"
                 >
-                  <Apple size={16} color="#FFFFFF" fill="#FFFFFF" />
-                  <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground">
+                  {loadingMethod === 'apple' ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Image
+                      source={require('@/assets/images/apple-icon.png')}
+                      className="w-[18px] h-[18px]"
+                      resizeMode="contain"
+                    />
+                  )}
+                  <Text className="font-inter-medium text-[14px] tracking-[-0.16px] text-foreground">
                     Continue with Apple
                   </Text>
                 </Pressable>
@@ -145,10 +161,18 @@ export default function Login() {
               <Pressable
                 onPress={handleGoogleSignIn}
                 disabled={loading}
-                className="w-full h-[48px] flex-row items-center justify-center rounded-[50px] gap-[8px]"
+                className="w-full h-[48px] flex-row items-center justify-center rounded-[18px] gap-[8px] border-[0.5px] border-foreground-muted"
               >
-                <Text className="font-inter text-[16px] text-foreground">G</Text>
-                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground">
+                {loadingMethod === 'google' ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Image
+                    source={require('@/assets/images/google-icon.png')}
+                    className="w-[18px] h-[18px]"
+                    resizeMode="contain"
+                  />
+                )}
+                <Text className="font-inter-medium text-[14px] tracking-[-0.16px] text-foreground">
                   Continue with Google
                 </Text>
               </Pressable>
@@ -156,7 +180,7 @@ export default function Login() {
               {/* Sign up link */}
               <Pressable
                 onPress={() => router.replace('/(auth)/signup')}
-                className="w-full h-[48px] items-center justify-center rounded-[50px]"
+                className="w-full h-[48px] items-center justify-center rounded-[18px]"
               >
                 <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
                   New user?{' '}

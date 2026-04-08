@@ -111,7 +111,7 @@ export default function EditProfile() {
               {/* Change password link */}
               <Pressable
                 onPress={() => router.push('/change-password')}
-                className="bg-surface-secondary h-[48px] flex-row items-center justify-between px-[14px] rounded-[50px]"
+                className="bg-surface-secondary h-[48px] flex-row items-center justify-between px-[14px] rounded-[18px]"
               >
                 <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
                   Password
@@ -125,7 +125,7 @@ export default function EditProfile() {
                   <Pressable
                     key={value}
                     onPress={() => setCondition(condition === value ? null : value)}
-                    className={`flex-row items-center gap-[8px] h-[48px] px-[14px] rounded-[50px] bg-surface-secondary ${
+                    className={`flex-row items-center gap-[8px] h-[48px] px-[14px] rounded-[18px] bg-surface-secondary ${
                       condition === value ? 'border border-btn-primary' : ''
                     }`}
                   >

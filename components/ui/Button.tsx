@@ -12,16 +12,14 @@ interface ButtonProps {
   className?: string;
 }
 
-// Figma has two button "sizes":
-// Primary/destructive: 16px text, py-16, rounded-24 (or 16 for modals)
-// Secondary/cancel: 14px text, py-14, rounded-18 (or 16 for modals)
+// All button variants use rounded-[18px] to match the carousel buttons.
 
 const containerClasses: Record<ButtonVariant, string> = {
-  primary: 'bg-btn-primary rounded-[24px] px-[10px] py-[16px]',
+  primary: 'bg-btn-primary rounded-[18px] px-[10px] py-[16px]',
   secondary: 'bg-btn-secondary border border-white rounded-[18px] px-[10px] py-[14px]',
-  destructive: 'bg-btn-destructive rounded-[16px] px-[10px] py-[16px]',
-  cancel: 'bg-btn-secondary border border-white rounded-[16px] px-[10px] py-[14px]',
-  ghost: 'rounded-[16px] px-[10px] py-[14px]',
+  destructive: 'bg-btn-destructive rounded-[18px] px-[10px] py-[16px]',
+  cancel: 'bg-btn-secondary border border-white rounded-[18px] px-[10px] py-[14px]',
+  ghost: 'rounded-[18px] px-[10px] py-[14px]',
 };
 
 const textClasses: Record<ButtonVariant, string> = {

@@ -18,11 +18,30 @@ GoogleSignin.configure({
   iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
 });
 
+// All operations the auth hook can be running. Used for fine-grained per-button
+// loading indicators on screens that have multiple auth actions (login/signup).
+export type AuthLoadingMethod =
+  | 'signUp'
+  | 'signIn'
+  | 'verifyOtp'
+  | 'resetPasswordForEmail'
+  | 'updatePassword'
+  | 'google'
+  | 'apple'
+  | null;
+
 export function useAuth() {
-  const [loading, setLoading] = useState(false);
+  const [loadingMethod, setLoadingMethod] = useState<AuthLoadingMethod>(null);
+  // Backward-compat boolean — true while ANY operation is in flight. Existing
+  // single-button screens (verify-email, forgot-password, reset-password, etc.)
+  // can keep using `loading` without changes.
+  const loading = loadingMethod !== null;
+
+  // Tiny wrapper so each method's start/finish is symmetric.
+  const setLoading = (method: AuthLoadingMethod) => setLoadingMethod(method);
 
   const signUpWithEmail = async (email: string, password: string) => {
-    setLoading(true);
+    setLoading('signUp');
     try {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
@@ -39,12 +58,12 @@ export function useAuth() {
       Toast.show({ type: 'error', text1: 'Sign up failed', text2: safeErrorMessage(error) });
       return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
   const signInWithEmail = async (email: string, password: string) => {
-    setLoading(true);
+    setLoading('signIn');
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
@@ -60,7 +79,7 @@ export function useAuth() {
       Toast.show({ type: 'error', text1: 'Login failed', text2: safeErrorMessage(error) });
       return { success: false, emailNotConfirmed: false, error: error.message };
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
@@ -69,7 +88,7 @@ export function useAuth() {
     token: string,
     type: 'email' | 'recovery' = 'email',
   ) => {
-    setLoading(true);
+    setLoading('verifyOtp');
     try {
       const { error } = await supabase.auth.verifyOtp({
         email: email.trim(),
@@ -89,7 +108,7 @@ export function useAuth() {
       });
       return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
@@ -110,7 +129,7 @@ export function useAuth() {
   };
 
   const resetPasswordForEmail = async (email: string) => {
-    setLoading(true);
+    setLoading('resetPasswordForEmail');
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
       if (error) throw error;
@@ -119,12 +138,12 @@ export function useAuth() {
       Toast.show({ type: 'error', text1: 'Reset failed', text2: safeErrorMessage(error) });
       return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
   const updatePassword = async (newPassword: string) => {
-    setLoading(true);
+    setLoading('updatePassword');
     try {
       const { error } = await supabase.auth.updateUser({
         password: newPassword,
@@ -136,7 +155,7 @@ export function useAuth() {
       Toast.show({ type: 'error', text1: 'Update failed', text2: safeErrorMessage(error) });
       return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
@@ -154,8 +173,16 @@ export function useAuth() {
   };
 
   const signInWithGoogle = async () => {
-    setLoading(true);
+    setLoading('google');
     try {
+      // NOTE on nonce handling:
+      // @react-native-google-signin/google-signin v16 doesn't expose a `nonce`
+      // parameter, but the underlying GIDSignIn iOS SDK auto-generates one and
+      // embeds it in the idToken. Since we can't read that nonce, we can't pass
+      // a matching one to supabase.auth.signInWithIdToken. The Supabase-recommended
+      // workaround is to enable "Skip nonce check" for the Google provider in the
+      // Supabase dashboard (Authentication → Providers → Google). The native SDK
+      // already cryptographically validates the token, so this is safe.
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       const response = await GoogleSignin.signIn();
       if (!isSuccessResponse(response)) {
@@ -188,7 +215,7 @@ export function useAuth() {
       Toast.show({ type: 'error', text1: 'Google sign-in failed', text2: safeErrorMessage(error) });
       return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
@@ -197,7 +224,7 @@ export function useAuth() {
       Toast.show({ type: 'error', text1: 'Apple Sign-In is only available on iOS' });
       return { success: false };
     }
-    setLoading(true);
+    setLoading('apple');
     try {
       const credential = await AppleAuthentication.signInAsync({
         requestedScopes: [
@@ -235,7 +262,7 @@ export function useAuth() {
       Toast.show({ type: 'error', text1: 'Apple sign-in failed', text2: safeErrorMessage(error) });
       return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
@@ -255,7 +282,8 @@ export function useAuth() {
   };
 
   return {
-    loading,
+    loading,        // boolean — true while ANY operation is in flight (backward compat)
+    loadingMethod,  // string | null — name of the in-flight operation, for fine-grained UI
     signUpWithEmail,
     signInWithEmail,
     signInWithGoogle,

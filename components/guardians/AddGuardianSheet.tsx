@@ -91,7 +91,6 @@ export function AddGuardianSheet({ isOpen, onClose }: AddGuardianSheetProps) {
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
-              autoFocus
             />
             <TextInput
               placeholder="Phone number"

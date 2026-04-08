@@ -6,15 +6,25 @@ import {
   Dimensions,
   Pressable,
   ViewToken,
+  Image,
+  ImageSourcePropType,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+// Heights for the bottom-stacked content. These are used by both the slide text
+// (rendered inside each FlatList item) and the fixed dots/buttons overlays so
+// they line up consistently regardless of slide content length or screen height.
+const TEXT_REGION_HEIGHT = 150; // tall enough for 2-line heading + 3-line body
+const TEXT_BOTTOM_OFFSET = 220; // px above the safe-area bottom (more breathing room above buttons)
+const DOTS_GAP_ABOVE_TEXT = 20;
+
 interface Slide {
   id: string;
+  image: ImageSourcePropType;
   headingBefore: string;
   headingAccent: string;
   headingAfter: string;
@@ -24,6 +34,7 @@ interface Slide {
 const slides: Slide[] = [
   {
     id: '1',
+    image: require('@/assets/images/onboarding-slide-1.png'),
     headingBefore: 'Smarter ',
     headingAccent: 'breathing ',
     headingAfter: 'starts now.',
@@ -31,6 +42,7 @@ const slides: Slide[] = [
   },
   {
     id: '2',
+    image: require('@/assets/images/onboarding-slide-2.png'),
     headingBefore: 'Smart ',
     headingAccent: 'location',
     headingAfter: ' keeps you safe.',
@@ -38,6 +50,7 @@ const slides: Slide[] = [
   },
   {
     id: '3',
+    image: require('@/assets/images/onboarding-slide-3.png'),
     headingBefore: '',
     headingAccent: 'Real-time',
     headingAfter: ' air\ntracking.',
@@ -47,7 +60,7 @@ const slides: Slide[] = [
 
 function PaginationDots({ activeIndex }: { activeIndex: number }) {
   return (
-    <View className="flex-row items-center gap-[2px]">
+    <View className="flex-row items-center gap-[8px]">
       {slides.map((_, i) =>
         i === activeIndex ? (
           <View
@@ -57,7 +70,7 @@ function PaginationDots({ activeIndex }: { activeIndex: number }) {
         ) : (
           <View
             key={i}
-            className="w-[5px] h-[5px] rounded-[6px] bg-app-border"
+            className="w-[5px] h-[5px] rounded-[6px] bg-white"
           />
         ),
       )}
@@ -65,74 +78,46 @@ function PaginationDots({ activeIndex }: { activeIndex: number }) {
   );
 }
 
-function SlideItem({
-  item,
-  activeIndex,
-  index,
-  onSignUp,
-  onLogin,
-}: {
-  item: Slide;
-  activeIndex: number;
-  index: number;
-  onSignUp: () => void;
-  onLogin: () => void;
-}) {
+function SlideItem({ item, bottomInset }: { item: Slide; bottomInset: number }) {
   return (
     <View style={{ width: SCREEN_WIDTH }} className="flex-1 bg-surface">
-      {/* Hero gradient (placeholder for mountain image) */}
-      <View className="h-[360px] w-full absolute top-0 left-0 right-0">
+      {/* Hero image — full bleed, gradient overlay fades to black at the bottom for text readability */}
+      <View className="absolute top-0 left-0 right-0 bottom-0">
+        <Image
+          source={item.image}
+          className="absolute top-0 left-0 right-0 w-full h-[60%]"
+          resizeMode="cover"
+        />
         <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
+          colors={['transparent', 'rgba(0,0,0,0.4)', '#000000']}
+          locations={[0, 0.4, 0.8]}
           className="absolute inset-0"
         />
       </View>
 
-      {/* Content at bottom */}
-      <SafeAreaView className="flex-1" edges={['bottom']}>
-        <View className="flex-1 justify-end px-[24px] pb-[40px]">
-          <View className="gap-[32px]">
-            {/* Pagination */}
-            <PaginationDots activeIndex={activeIndex} />
-
-            {/* Text content */}
-            <View className="gap-[12px]">
-              <Text className="font-inter-medium text-[32px] leading-[38px] tracking-[-0.2px] text-white">
-                {item.headingBefore}
-                <Text className="text-btn-primary">
-                  {item.headingAccent}
-                </Text>
-                {item.headingAfter}
-              </Text>
-              <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-foreground-light">
-                {item.body}
-              </Text>
-            </View>
-
-            {/* Buttons */}
-            <View className="gap-[8px]">
-              <Pressable
-                onPress={onSignUp}
-                className="w-full items-center justify-center rounded-[18px] border border-white bg-surface-secondary px-[10px] py-[14px]"
-              >
-                <Text className="font-inter-semibold text-[14px] leading-[20px] tracking-[-0.16px] text-white">
-                  Sign up
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={onLogin}
-                className="w-full items-center justify-center rounded-[18px] bg-btn-primary px-[10px] py-[14px] overflow-hidden"
-              >
-                <Text className="font-inter-semibold text-[14px] leading-[20px] tracking-[-0.16px] text-btn-primary-text">
-                  Login
-                </Text>
-              </Pressable>
-            </View>
-          </View>
+      {/* Per-slide text — fixed-height container, anchored to a known Y above
+          the safe-area bottom. Uses `justify-start` so the heading TOP is always
+          at the container top regardless of text length. That keeps the dots
+          (positioned at a fixed offset above the container top) at a consistent
+          gap above the heading on every slide. */}
+      <View
+        className="absolute left-0 right-0 px-[24px] justify-start"
+        style={{
+          bottom: bottomInset + TEXT_BOTTOM_OFFSET,
+          height: TEXT_REGION_HEIGHT,
+        }}
+      >
+        <View className="gap-[12px]">
+          <Text className="font-inter-medium text-[32px] leading-[38px] tracking-[-0.2px] text-white">
+            {item.headingBefore}
+            <Text className="text-btn-primary">{item.headingAccent}</Text>
+            {item.headingAfter}
+          </Text>
+          <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-foreground-light">
+            {item.body}
+          </Text>
         </View>
-      </SafeAreaView>
+      </View>
     </View>
   );
 }
@@ -141,6 +126,7 @@ export default function Onboarding() {
   const [activeIndex, setActiveIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -155,26 +141,62 @@ export default function Onboarding() {
     viewAreaCoveragePercentThreshold: 50,
   }).current;
 
+  // Dots sit just above the top of the text region. Same anchor formula on every
+  // screen size, so positioning is consistent across iPhone SE → 14 Pro Max.
+  const dotsBottom =
+    insets.bottom + TEXT_BOTTOM_OFFSET + TEXT_REGION_HEIGHT + DOTS_GAP_ABOVE_TEXT;
+
   return (
-    <FlatList
-      ref={flatListRef}
-      data={slides}
-      keyExtractor={(item) => item.id}
-      renderItem={({ item, index }) => (
-        <SlideItem
-          item={item}
-          index={index}
-          activeIndex={activeIndex}
-          onSignUp={() => router.push('/(auth)/signup')}
-          onLogin={() => router.push('/(auth)/login')}
-        />
-      )}
-      horizontal
-      pagingEnabled
-      showsHorizontalScrollIndicator={false}
-      onViewableItemsChanged={onViewableItemsChanged}
-      viewabilityConfig={viewabilityConfig}
-      bounces={false}
-    />
+    <View className="flex-1 bg-surface">
+      <FlatList
+        ref={flatListRef}
+        data={slides}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => <SlideItem item={item} bottomInset={insets.bottom} />}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        bounces={false}
+      />
+
+      {/* Fixed dots overlay — sits just above the slide text. Doesn't slide. */}
+      <View
+        className="absolute left-0 right-0 px-[24px]"
+        style={{ bottom: dotsBottom }}
+        pointerEvents="none"
+      >
+        <PaginationDots activeIndex={activeIndex} />
+      </View>
+
+      {/* Fixed buttons overlay — anchored to safe-area bottom. Doesn't slide. */}
+      <View
+        className="absolute left-0 right-0 bottom-0"
+        pointerEvents="box-none"
+      >
+        <SafeAreaView edges={['bottom']}>
+          <View className="px-[24px] pb-[40px] gap-[15px]">
+            <Pressable
+              onPress={() => router.push('/(auth)/signup')}
+              className="w-full items-center justify-center rounded-[18px] border-[0.4px] border-white bg-surface-secondary px-[10px] py-[14px]"
+            >
+              <Text className="font-inter-semibold text-[14px] leading-[20px] tracking-[-0.16px] text-white">
+                Sign up
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => router.push('/(auth)/login')}
+              className="w-full items-center justify-center rounded-[18px] bg-btn-primary px-[10px] py-[14px] overflow-hidden"
+            >
+              <Text className="font-inter-semibold text-[14px] leading-[20px] tracking-[-0.16px] text-btn-primary-text">
+                Login
+              </Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </View>
+    </View>
   );
 }

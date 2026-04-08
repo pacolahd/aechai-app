@@ -10,10 +10,10 @@ export function ProgressBar({ progress, className = '' }: ProgressBarProps) {
 
   return (
     <View
-      className={`h-[8px] bg-gray-700 rounded-[25px] overflow-hidden ${className}`}
+      className={`h-[8px] bg-gray-700 rounded-[25px] overflow-hidden border-[0.5px] border-foreground-muted ${className}`}
     >
       <View
-        className="h-[8px] bg-btn-primary rounded-[25px]"
+        className="h-full bg-btn-primary rounded-[25px]"
         style={{ width: `${clampedProgress * 100}%` }}
       />
     </View>

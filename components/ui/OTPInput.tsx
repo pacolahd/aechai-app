@@ -13,7 +13,7 @@ interface OTPInputProps {
 }
 
 export function OTPInput({
-  length = 4,
+  length = 6,
   onComplete,
   onCodeChange,
   autoFocus = true,
@@ -96,7 +96,8 @@ export function OTPInput({
             maxLength={index === 0 ? length : 1}
             selectTextOnFocus
             autoFocus={autoFocus && index === 0}
-            className={`size-[48px] border-[0.5px] border-gray-500 text-center font-inter-medium text-[20px] text-foreground ${getBorderRadius(index)}`}
+            className={`w-[44px] h-[52px] border-[0.5px] border-gray-500 text-center font-inter-medium text-[20px] text-foreground ${getBorderRadius(index)}`}
+            style={{ paddingVertical: 0 }}
             selectionColor="#C7CEA1"
           />
         </Pressable>

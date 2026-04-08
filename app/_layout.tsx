@@ -22,6 +22,7 @@ import {
 } from '@expo-google-fonts/inter';
 
 import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
+import { toastConfig } from '@/components/ui/ToastConfig';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useAppStateFocusManager } from '@/hooks/useNetworkStatus';
@@ -158,7 +159,7 @@ export default function RootLayout() {
                 </View>
               </ErrorBoundary>
               <StatusBar style="light" />
-              <Toast topOffset={60} />
+              <Toast topOffset={60} config={toastConfig} />
             </GluestackUIProvider>
           </BottomSheetModalProvider>
         </GestureHandlerRootView>

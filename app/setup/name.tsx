@@ -2,13 +2,12 @@ import { useState } from 'react';
 import { View, Text, KeyboardAvoidingView, Platform, Pressable, Keyboard } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import Toast from 'react-native-toast-message';
 
-import { BackButton } from '@/components/ui/BackButton';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
+import { SetupHero } from '@/components/ui/SetupHero';
 import { useOnboardingStore } from '@/stores/onboarding.store';
 
 export default function SetupName() {
@@ -17,9 +16,20 @@ export default function SetupName() {
   const [name, setName] = useState(fullName);
 
   const handleContinue = () => {
-    const trimmed = name.trim();
+    const trimmed = name.trim().replace(/\s+/g, ' ');
     if (!trimmed) {
       Toast.show({ type: 'error', text1: 'Please enter your name' });
+      return;
+    }
+    // Require at least two name parts (first + last). Each part must be ≥2 chars
+    // to reject things like "R K" or single-letter padding.
+    const parts = trimmed.split(' ').filter((p) => p.length >= 2);
+    if (parts.length < 2) {
+      Toast.show({
+        type: 'error',
+        text1: 'Enter your full name',
+        text2: 'Please include both your first and last name.',
+      });
       return;
     }
     setFullName(trimmed);
@@ -28,14 +38,7 @@ export default function SetupName() {
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Hero gradient background */}
-      <View className="h-[360px] w-full absolute top-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      <SetupHero />
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
         <KeyboardAvoidingView
@@ -44,12 +47,9 @@ export default function SetupName() {
         >
           <Pressable className="flex-1" onPress={Keyboard.dismiss}>
             <View className="flex-1 px-[24px]">
-              {/* Back button + Progress bar */}
-              <View className="flex-row items-center gap-[8px] pt-[18px]">
-                <BackButton />
-                <View className="flex-1">
-                  <ProgressBar progress={1 / 6} />
-                </View>
+              {/* Progress bar (no back — name is the first onboarding step) */}
+              <View className="pt-[18px]">
+                <ProgressBar progress={1 / 6} />
               </View>
 
               {/* Content */}

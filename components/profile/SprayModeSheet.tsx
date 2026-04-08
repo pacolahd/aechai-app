@@ -83,7 +83,7 @@ export function SprayModeSheet({ isOpen, onClose }: SprayModeSheetProps) {
           </Text>
 
           {/* Current mode dropdown display */}
-          <View className="bg-surface-secondary h-[48px] flex-row items-center justify-between px-[14px] rounded-[50px]">
+          <View className="bg-surface-secondary h-[48px] flex-row items-center justify-between px-[14px] rounded-[18px]">
             <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
               {MODES.find((m) => m.value === selected)?.label}
             </Text>

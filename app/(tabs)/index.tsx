@@ -9,6 +9,7 @@ import {
   Bluetooth,
   Battery,
   Droplets,
+  Wind,
 } from 'lucide-react-native';
 
 import { useBluetooth } from '@/hooks/useBluetooth';
@@ -95,6 +96,41 @@ function StatusBar({
   );
 }
 
+function NoDeviceEmptyState({ onConnect }: { onConnect: () => void }) {
+  return (
+    <View className="w-full items-center gap-[32px] mt-[40px]">
+      {/* Icon orb */}
+      <View className="items-center justify-center">
+        <View className="absolute size-[130px] rounded-full bg-btn-primary/15" />
+        <View className="size-[88px] rounded-full bg-surface-secondary items-center justify-center border border-app-border">
+          <Wind size={36} color="#C7CEA1" />
+        </View>
+      </View>
+
+      {/* Text */}
+      <View className="gap-[8px] items-center px-[16px]">
+        <Text className="font-inter-semibold text-[20px] leading-[26px] tracking-[-0.2px] text-foreground text-center">
+          No device connected
+        </Text>
+        <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted text-center">
+          Pair your AeChai air quality monitor to start tracking the air around you in real time.
+        </Text>
+      </View>
+
+      {/* Connect button */}
+      <Pressable
+        onPress={onConnect}
+        className="flex-row items-center justify-center gap-[8px] bg-btn-primary rounded-[18px] px-[24px] py-[14px]"
+      >
+        <Bluetooth size={18} color="#252B37" />
+        <Text className="font-inter-semibold text-[14px] tracking-[-0.16px] text-btn-primary-text">
+          Connect device
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function Dashboard() {
   const { isConnected, status } = useBluetooth();
   const { pm25, aqiLevel, aqiDescription, mistPercentage, hasData, lastUpdated } = useDeviceData();
@@ -119,7 +155,7 @@ export default function Dashboard() {
       <SafeAreaView className="flex-1" edges={['top']}>
         <ScrollView
           className="flex-1"
-          contentContainerClassName="px-[24px] pb-[120px]"
+          contentContainerClassName="px-[24px] pb-[280px]"
           showsVerticalScrollIndicator={false}
         >
           {/* Date + Location header */}
@@ -132,15 +168,7 @@ export default function Dashboard() {
                 <Text className="font-inter-medium text-[24px] leading-[30px] tracking-[-0.15px] text-foreground">
                   {monthDay}
                 </Text>
-                <View className="flex-row items-center gap-[6px] mt-[2px]">
-                  <MapPin size={16} color="#FAFAFA" />
-                  <Text
-                    className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-near-white flex-1"
-                    numberOfLines={1}
-                  >
-                    456 Elm Avenue, Willow Creek, CA 95400
-                  </Text>
-                </View>
+                {/* Location row hidden until we wire real address from profile/gps */}
               </View>
               <View className="flex-row items-center gap-[12px]">
                 {/* Connection status badge — tappable */}
@@ -152,140 +180,137 @@ export default function Dashboard() {
               </View>
             </View>
 
-            {/* Last updated */}
-            <View className="flex-row items-center justify-center gap-[4px]">
-              <RefreshCw size={16} color="#A4A7AE" />
-              <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted">
-                {lastUpdated
-                  ? `Last updated: ${formatTimeAgo(lastUpdated)}`
-                  : 'No data yet'}
-              </Text>
-            </View>
-          </View>
-
-          {/* AQI Section */}
-          <View className="items-center gap-[24px] mt-[16px]">
-            {/* AQI Card */}
-            <View className="items-center gap-[6px]">
-              <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright text-center">
-                Air Quality Index
-              </Text>
-              <View className="items-center gap-[4px]">
-                {/* Big number */}
-                <View className="flex-row items-baseline">
-                  <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
-                    {hasData ? pm25 : '—'}
-                  </Text>
-                  <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground-muted">
-                    µg/m³
-                  </Text>
-                </View>
-
-                {/* Level badge */}
-                <View
-                  className="flex-row items-center gap-[4px] px-[10px] py-[4px] rounded-[25px]"
-                  style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.1)' }}
-                >
-                  <View
-                    className="size-[10px] rounded-full"
-                    style={{ backgroundColor: aqiColor.badge }}
-                  />
-                  <Text
-                    className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px]"
-                    style={{ color: aqiColor.text }}
-                  >
-                    {AQI_LABELS[aqiLevel]}
-                  </Text>
-                </View>
-
-                {/* Description */}
-                <Text className="font-inter-medium text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center">
-                  {aqiDescription}
+            {/* Last updated — only when there's actual data to update */}
+            {isConnected && (
+              <View className="flex-row items-center justify-center gap-[4px]">
+                <RefreshCw size={16} color="#A4A7AE" />
+                <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted">
+                  {lastUpdated
+                    ? `Last updated: ${formatTimeAgo(lastUpdated)}`
+                    : 'Waiting for data…'}
                 </Text>
               </View>
-            </View>
+            )}
+          </View>
 
-            {/* Device Status */}
-            <View className="w-full gap-[16px]">
-              <Text className="font-inter-semibold text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright">
-                Device Status
-              </Text>
+          {isConnected ? (
+            // ─── Connected: AQI + device status ─────────────────────
+            <View className="items-center gap-[24px] mt-[16px]">
+              {/* AQI Card */}
+              <View className="items-center gap-[6px]">
+                <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright text-center">
+                  Air Quality Index
+                </Text>
+                <View className="items-center gap-[4px]">
+                  {/* Big number */}
+                  <View className="flex-row items-baseline">
+                    <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
+                      {hasData ? pm25 : '—'}
+                    </Text>
+                    <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground-muted">
+                      µg/m³
+                    </Text>
+                  </View>
 
-              <View className="gap-[16px]">
-                <StatusBar
-                  icon={Bluetooth}
-                  label="Connection"
-                  value={isConnected ? 'Connected' : status === 'reconnecting' ? 'Reconnecting...' : 'Disconnected'}
-                  valueColor={isConnected ? '#C7CEA1' : status === 'reconnecting' ? '#F6BC2F' : '#F04438'}
-                />
-                <StatusBar
-                  icon={Battery}
-                  label="Battery"
-                  value={isConnected ? '78%' : '—'}
-                  valueColor="#C7CEA1"
-                  percentage={isConnected ? 78 : undefined}
-                  barColor="#C7CEA1"
-                />
-                <StatusBar
-                  icon={Droplets}
-                  label="Spray Level"
-                  value={mistPercentage != null ? `${mistPercentage}%` : '—'}
-                  valueColor="#F6BC2F"
-                  percentage={mistPercentage ?? undefined}
-                  barColor="#B97502"
-                />
+                  {/* Level badge */}
+                  <View
+                    className="flex-row items-center gap-[4px] px-[10px] py-[4px] rounded-[25px]"
+                    style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.1)' }}
+                  >
+                    <View
+                      className="size-[10px] rounded-full"
+                      style={{ backgroundColor: aqiColor.badge }}
+                    />
+                    <Text
+                      className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px]"
+                      style={{ color: aqiColor.text }}
+                    >
+                      {AQI_LABELS[aqiLevel]}
+                    </Text>
+                  </View>
+
+                  {/* Description */}
+                  <Text className="font-inter-medium text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center">
+                    {aqiDescription}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Device Status */}
+              <View className="w-full gap-[16px]">
+                <Text className="font-inter-semibold text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright">
+                  Device Status
+                </Text>
+
+                <View className="gap-[16px]">
+                  <StatusBar
+                    icon={Bluetooth}
+                    label="Connection"
+                    value={status === 'reconnecting' ? 'Reconnecting...' : 'Connected'}
+                    valueColor={status === 'reconnecting' ? '#F6BC2F' : '#C7CEA1'}
+                  />
+                  <StatusBar
+                    icon={Battery}
+                    label="Battery"
+                    value="78%"
+                    valueColor="#C7CEA1"
+                    percentage={78}
+                    barColor="#C7CEA1"
+                  />
+                  <StatusBar
+                    icon={Droplets}
+                    label="Spray Level"
+                    value={mistPercentage != null ? `${mistPercentage}%` : '—'}
+                    valueColor="#F6BC2F"
+                    percentage={mistPercentage ?? undefined}
+                    barColor="#B97502"
+                  />
+                </View>
               </View>
             </View>
-
-            {/* SOS / I'm fine Button */}
-            <View className="items-center gap-[6px]">
-              {sosActive ? (
-                <Pressable
-                  onLongPress={resolveAlert}
-                  delayLongPress={1500}
-                  disabled={sosLoading}
-                  className="size-[140px] rounded-full items-center justify-center overflow-hidden"
-                  style={{ backgroundColor: '#66C61C', borderWidth: 6, borderColor: '#9CF755', opacity: sosLoading ? 0.6 : 1 }}
-                >
-                  <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
-                    I'm fine
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={() => triggerSos({ lat: 6.5244, lng: -1.5, address: 'Current location', pm25: pm25 ?? undefined })}
-                  disabled={sosLoading}
-                  className="size-[140px] rounded-full items-center justify-center overflow-hidden"
-                  style={{ backgroundColor: 'red', borderWidth: 6, borderColor: '#FF3434', opacity: sosLoading ? 0.6 : 1 }}
-                >
-                  <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
-                    SOS
-                  </Text>
-                </Pressable>
-              )}
-              <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[211px]">
-                {sosActive
-                  ? 'Tap and hold to confirm you are feeling fine'
-                  : 'Tap to send emergency alert with your location to all guardians'}
-              </Text>
-            </View>
-          </View>
+          ) : (
+            // ─── Not connected: empty state ─────────────────────────
+            <NoDeviceEmptyState onConnect={() => setScannerOpen(true)} />
+          )}
         </ScrollView>
 
-        {/* Connect button when disconnected — above tab bar */}
-        {!isConnected && status !== 'reconnecting' && (
-          <View className="absolute bottom-[90px] left-[24px] right-[24px]">
+        {/* SOS / I'm fine Button — anchored at the bottom of the screen above the
+            tab bar. Same position regardless of connected state. */}
+        <View
+          className="absolute left-0 right-0 items-center gap-[6px]"
+          style={{ bottom: 100 }}
+          pointerEvents="box-none"
+        >
+          {sosActive ? (
             <Pressable
-              onPress={() => setScannerOpen(true)}
-              className="flex-row items-center justify-center gap-[8px] bg-btn-primary rounded-[24px] py-[16px]"
+              onLongPress={resolveAlert}
+              delayLongPress={1500}
+              disabled={sosLoading}
+              className="size-[140px] rounded-full items-center justify-center overflow-hidden"
+              style={{ backgroundColor: '#66C61C', borderWidth: 6, borderColor: '#9CF755', opacity: sosLoading ? 0.6 : 1 }}
             >
-              <Bluetooth size={18} color="#252B37" />
-              <Text className="font-inter-semibold text-[16px] text-btn-primary-text">
-                Connect to Device
+              <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
+                I'm fine
               </Text>
             </Pressable>
-          </View>
-        )}
+          ) : (
+            <Pressable
+              onPress={() => triggerSos({ lat: 6.5244, lng: -1.5, address: 'Current location', pm25: pm25 ?? undefined })}
+              disabled={sosLoading}
+              className="size-[140px] rounded-full items-center justify-center overflow-hidden"
+              style={{ backgroundColor: 'red', borderWidth: 6, borderColor: '#FF3434', opacity: sosLoading ? 0.6 : 1 }}
+            >
+              <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
+                SOS
+              </Text>
+            </Pressable>
+          )}
+          <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[211px]">
+            {sosActive
+              ? 'Tap and hold to confirm you are feeling fine'
+              : 'Tap to send emergency alert with your location to all guardians'}
+          </Text>
+        </View>
       </SafeAreaView>
 
       {/* Bottom sheets */}

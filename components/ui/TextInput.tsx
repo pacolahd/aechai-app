@@ -21,13 +21,18 @@ export function TextInput({
 
   return (
     <View
-      className={`bg-surface-secondary rounded-[50px] h-[48px] flex-row items-center px-[14px] ${className}`}
+      className={`bg-surface-secondary rounded-[18px] h-[48px] flex-row items-center px-[14px] ${className}`}
     >
       <RNTextInput
         {...props}
         secureTextEntry={isPassword && !showPassword}
         placeholderTextColor="#A4A7AE"
-        className="flex-1 font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground"
+        // NOTE: don't set lineHeight here. On iOS, RN's TextInput treats
+        // lineHeight as a hard text-box height, which clips descenders
+        // (g, j, p, q, y) inside a fixed-height parent. Let the font's
+        // natural descent handle vertical metrics.
+        className="flex-1 font-inter text-[14px] tracking-[-0.16px] text-foreground"
+        style={{ paddingVertical: 0 }}
       />
       {isPassword && (
         <Pressable

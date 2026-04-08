@@ -9,11 +9,12 @@ interface OnboardingState {
   deviceName: string | null;
   deviceBleId: string | null;
   locationAllowed: boolean;
+  locationAddress: string | null;
 
   setFullName: (name: string) => void;
   setHealthCondition: (condition: HealthCondition) => void;
   setDeviceConnected: (connected: boolean, name?: string, bleId?: string) => void;
-  setLocationAllowed: (allowed: boolean) => void;
+  setLocationAllowed: (allowed: boolean, address?: string | null) => void;
   reset: () => void;
 }
 
@@ -24,12 +25,14 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
   deviceName: null,
   deviceBleId: null,
   locationAllowed: false,
+  locationAddress: null,
 
   setFullName: (fullName) => set({ fullName }),
   setHealthCondition: (healthCondition) => set({ healthCondition }),
   setDeviceConnected: (deviceConnected, deviceName, deviceBleId) =>
     set({ deviceConnected, deviceName: deviceName ?? null, deviceBleId: deviceBleId ?? null }),
-  setLocationAllowed: (locationAllowed) => set({ locationAllowed }),
+  setLocationAllowed: (locationAllowed, locationAddress = null) =>
+    set({ locationAllowed, locationAddress }),
   reset: () =>
     set({
       fullName: '',
@@ -38,5 +41,6 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
       deviceName: null,
       deviceBleId: null,
       locationAllowed: false,
+      locationAddress: null,
     }),
 }));
