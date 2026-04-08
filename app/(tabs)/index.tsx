@@ -13,6 +13,7 @@ import {
 
 import { useBluetooth } from '@/hooks/useBluetooth';
 import { useDeviceData } from '@/hooks/useDeviceData';
+import { useSos } from '@/hooks/useSos';
 import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
 import { BluetoothDetailSheet } from '@/components/bluetooth/BluetoothDetailSheet';
 
@@ -98,6 +99,7 @@ export default function Dashboard() {
   const { isConnected, status } = useBluetooth();
   const { pm25, aqiLevel, aqiDescription, mistPercentage, hasData, lastUpdated } = useDeviceData();
   const { dayName, monthDay } = useCurrentDate();
+  const { triggerSos, resolveAlert, isActive: sosActive, loading: sosLoading } = useSos();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
 
@@ -235,18 +237,36 @@ export default function Dashboard() {
               </View>
             </View>
 
-            {/* SOS Button */}
+            {/* SOS / I'm fine Button */}
             <View className="items-center gap-[6px]">
-              <Pressable
-                className="size-[140px] rounded-full items-center justify-center overflow-hidden"
-                style={{ backgroundColor: 'red', borderWidth: 6, borderColor: '#FF3434' }}
-              >
-                <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
-                  SOS
-                </Text>
-              </Pressable>
+              {sosActive ? (
+                <Pressable
+                  onLongPress={resolveAlert}
+                  delayLongPress={1500}
+                  disabled={sosLoading}
+                  className="size-[140px] rounded-full items-center justify-center overflow-hidden"
+                  style={{ backgroundColor: '#66C61C', borderWidth: 6, borderColor: '#9CF755', opacity: sosLoading ? 0.6 : 1 }}
+                >
+                  <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
+                    I'm fine
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => triggerSos({ lat: 6.5244, lng: -1.5, address: 'Current location', pm25: pm25 ?? undefined })}
+                  disabled={sosLoading}
+                  className="size-[140px] rounded-full items-center justify-center overflow-hidden"
+                  style={{ backgroundColor: 'red', borderWidth: 6, borderColor: '#FF3434', opacity: sosLoading ? 0.6 : 1 }}
+                >
+                  <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
+                    SOS
+                  </Text>
+                </Pressable>
+              )}
               <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[211px]">
-                Tap to send emergency alert with your location to all guardians
+                {sosActive
+                  ? 'Tap and hold to confirm you are feeling fine'
+                  : 'Tap to send emergency alert with your location to all guardians'}
               </Text>
             </View>
           </View>

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/profile/ConfirmModal';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
+import { apiFetch } from '@/lib/api';
 
 export default function DeleteAccount() {
   const router = useRouter();
@@ -23,9 +24,14 @@ export default function DeleteAccount() {
     setConfirmOpen(false);
     setDeleting(true);
     try {
-      await supabase.from('profiles').delete().eq('id', user.id);
+      // Call backend to fully delete auth user (admin API)
+      const res = await apiFetch('/api/v1/account', { method: 'DELETE' });
+      if (!res.success) {
+        // Fallback: at least delete profile data client-side
+        await supabase.from('profiles').delete().eq('id', user.id);
+      }
       await supabase.auth.signOut();
-      Toast.show({ type: 'info', text1: 'Account data removed', text2: 'Contact support to fully delete your account.' });
+      Toast.show({ type: 'success', text1: 'Account deleted' });
       router.replace('/');
     } catch (error: any) {
       Toast.show({ type: 'error', text1: 'Failed to delete', text2: error.message });

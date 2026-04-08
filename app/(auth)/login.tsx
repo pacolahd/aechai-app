@@ -14,9 +14,19 @@ import { useAuth } from '@/hooks/useAuth';
 
 export default function Login() {
   const router = useRouter();
-  const { signInWithEmail, loading } = useAuth();
+  const { signInWithEmail, signInWithGoogle, signInWithApple, loading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  const handleGoogleSignIn = async () => {
+    const result = await signInWithGoogle();
+    if (result.success) router.replace('/');
+  };
+
+  const handleAppleSignIn = async () => {
+    const result = await signInWithApple();
+    if (result.success) router.replace('/');
+  };
 
   const handleLogin = async () => {
     const trimmedEmail = email.trim();
@@ -119,16 +129,26 @@ export default function Login() {
 
             {/* SSO Buttons */}
             <View className="w-full gap-[12px]">
-              <Pressable className="w-full h-[48px] flex-row items-center justify-center rounded-[50px] gap-[8px]">
-                <Apple size={16} color="#A4A7AE" fill="#A4A7AE" />
-                <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
-                  Continue with Apple
-                </Text>
-              </Pressable>
+              {Platform.OS === 'ios' && (
+                <Pressable
+                  onPress={handleAppleSignIn}
+                  disabled={loading}
+                  className="w-full h-[48px] flex-row items-center justify-center rounded-[50px] gap-[8px]"
+                >
+                  <Apple size={16} color="#FFFFFF" fill="#FFFFFF" />
+                  <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground">
+                    Continue with Apple
+                  </Text>
+                </Pressable>
+              )}
 
-              <Pressable className="w-full h-[48px] flex-row items-center justify-center rounded-[50px] gap-[8px]">
-                <Text className="font-inter text-[16px] text-foreground-muted">G</Text>
-                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+              <Pressable
+                onPress={handleGoogleSignIn}
+                disabled={loading}
+                className="w-full h-[48px] flex-row items-center justify-center rounded-[50px] gap-[8px]"
+              >
+                <Text className="font-inter text-[16px] text-foreground">G</Text>
+                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground">
                   Continue with Google
                 </Text>
               </Pressable>

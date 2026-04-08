@@ -5,7 +5,12 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryCache,
+  MutationCache,
+} from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
@@ -17,8 +22,12 @@ import {
 } from '@expo-google-fonts/inter';
 
 import { GluestackUIProvider } from '@/components/ui/gluestack-ui-provider';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { OfflineBanner } from '@/components/OfflineBanner';
+import { useAppStateFocusManager } from '@/hooks/useNetworkStatus';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
+import { isAuthError, isNetworkError, safeErrorMessage } from '@/lib/errors';
 import '@/global.css';
 
 SplashScreen.preventAutoHideAsync();
@@ -30,6 +39,46 @@ const queryClient = new QueryClient({
       retry: 2,
     },
   },
+  queryCache: new QueryCache({
+    onError: (error) => {
+      // Suppress errors during sign-out (queries fail when auth token is cleared)
+      if (!useAuthStore.getState().session) return;
+
+      if (isAuthError(error)) {
+        supabase.auth.signOut();
+        Toast.show({ type: 'error', text1: 'Session expired', text2: 'Please sign in again.' });
+        return;
+      }
+
+      // Don't toast network errors — OfflineBanner handles that
+      if (isNetworkError(error)) return;
+
+      Toast.show({ type: 'error', text1: 'Error', text2: safeErrorMessage(error) });
+    },
+  }),
+  mutationCache: new MutationCache({
+    onError: (error) => {
+      // Suppress errors during sign-out
+      if (!useAuthStore.getState().session) return;
+
+      if (isAuthError(error)) {
+        supabase.auth.signOut();
+        Toast.show({ type: 'error', text1: 'Session expired', text2: 'Please sign in again.' });
+        return;
+      }
+
+      if (isNetworkError(error)) {
+        Toast.show({
+          type: 'error',
+          text1: 'No connection',
+          text2: 'Please check your network.',
+        });
+        return;
+      }
+
+      Toast.show({ type: 'error', text1: 'Error', text2: safeErrorMessage(error) });
+    },
+  }),
 });
 
 export default function RootLayout() {
@@ -42,11 +91,20 @@ export default function RootLayout() {
     Inter_700Bold,
   });
 
+  // React Query focus manager — auto-refetch stale queries when app returns from background
+  // Note: useNetworkStatus() is called by OfflineBanner — not needed here
+  useAppStateFocusManager();
+
   useEffect(() => {
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
+
+      // Clear React Query cache on sign-out to prevent stale data for next user
+      if (event === 'SIGNED_OUT') {
+        queryClient.clear();
+      }
     });
 
     // Safety timeout: if auth state never resolves (e.g. network failure),
@@ -77,25 +135,28 @@ export default function RootLayout() {
         <GestureHandlerRootView className="flex-1">
           <BottomSheetModalProvider>
             <GluestackUIProvider>
-              <View className="flex-1 bg-surface">
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    animation: 'slide_from_right',
-                    contentStyle: { backgroundColor: 'transparent' },
-                  }}
-                >
-                  <Stack.Screen name="index" />
-                  <Stack.Screen name="(auth)" />
-                  <Stack.Screen name="setup" />
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="monitor-history" />
-                  <Stack.Screen name="edit-profile" />
-                  <Stack.Screen name="change-password" />
-                  <Stack.Screen name="delete-account" />
-                  <Stack.Screen name="guardian-tracking" />
-                </Stack>
-              </View>
+              <ErrorBoundary>
+                <OfflineBanner />
+                <View className="flex-1 bg-surface">
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      animation: 'slide_from_right',
+                      contentStyle: { backgroundColor: 'transparent' },
+                    }}
+                  >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(auth)" />
+                    <Stack.Screen name="setup" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="monitor-history" />
+                    <Stack.Screen name="edit-profile" />
+                    <Stack.Screen name="change-password" />
+                    <Stack.Screen name="delete-account" />
+                    <Stack.Screen name="guardian-tracking" />
+                  </Stack>
+                </View>
+              </ErrorBoundary>
               <StatusBar style="light" />
               <Toast topOffset={60} />
             </GluestackUIProvider>
