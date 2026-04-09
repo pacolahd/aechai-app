@@ -453,22 +453,48 @@ export default function Dashboard() {
                   Two visual modes:
                     - hasData → label + big number + AQI badge + description
                     - !hasData → label + animated WaitingForReadingOrb
-                  The "PM 2.5" label stays in both modes so the user
-                  always knows what's being measured. */}
+                  The "Air Quality Index (PM2.5)" label stays in both
+                  modes so the user always knows what's being measured. */}
               <View className="items-center gap-[6px]">
-                <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright text-center">
-                  PM 2.5
-                </Text>
+                {/* Two-tier label: "Air Quality Index" at the primary
+                    14px size + "(PM2.5)" subordinated at 11px.
+                    Implemented as TWO separate Text elements in a
+                    baseline-aligned flex-row rather than a nested
+                    Text. NativeWind's class cascade collides with
+                    RN's intrinsic Text inheritance when you nest:
+                    the inner span's size ends up driving the parent's
+                    line metrics on iOS, making the outer text
+                    visually shrink. Two siblings with their own
+                    metrics avoid the issue entirely. */}
+                <View className="flex-row items-baseline gap-[4px]">
+                  <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright">
+                    Air Quality Index
+                  </Text>
+                  <Text className="font-inter-medium text-[11px] leading-[16px] tracking-[-0.12px] text-foreground-bright">
+                    (PM2.5)
+                  </Text>
+                </View>
                 {hasData && pm25 != null ? (
                   <View className="items-center gap-[4px]">
-                    {/* Big number — displayed as-is from the firmware
-                        (which pre-scales raw SPS30 µg/m³ by 1/2500 for
-                        compact OLED display). No unit label because
-                        the scaled value isn't in µg/m³ — the AQI badge
-                        is the meaningful interpretation. */}
-                    <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
-                      {pm25.toFixed(3)}
-                    </Text>
+                    {/* Big number — the firmware broadcasts the value
+                        in real µg/m³ (the `/2500` in the firmware loop
+                        is an empirical sensor-output correction, NOT
+                        display compression — see constants/ble.ts).
+                        We render with one decimal place because real
+                        SPS30 readings rarely have meaningful precision
+                        beyond ±0.1 µg/m³, and a single-decimal big
+                        number reads cleaner than the previous 3
+                        decimals. The µg/m³ unit label sits on the
+                        baseline next to the number so the user sees
+                        what unit they're looking at. */}
+                    <View className="flex-row items-baseline">
+                      <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
+                        {pm25.toFixed(1)}
+                      </Text>
+                      <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground-muted ml-[4px]">
+                        µg/m³
+                      </Text>
+                    </View>
                     <View
                       className="flex-row items-center gap-[4px] px-[10px] py-[4px] rounded-[25px]"
                       style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.1)' }}
@@ -514,7 +540,7 @@ export default function Dashboard() {
                   <StatusBar
                     icon={Wind}
                     label="PM 10"
-                    value={pm10 != null ? pm10.toFixed(3) : '—'}
+                    value={pm10 != null ? `${pm10.toFixed(1)} µg/m³` : '—'}
                     // Same WHO ladder + EPA-convention colors as the
                     // PM2.5 badge above. Single source of truth via
                     // AQI_COLORS so a future palette change updates

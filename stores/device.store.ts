@@ -38,9 +38,12 @@ export type AqiLevel =
 export type SprayMode = 'auto' | 'turbo' | 'eco' | 'pulse';
 
 interface DeviceState {
-  // Sensor readings — both pre-scaled by the firmware (raw µg/m³ / 2500
-  // for compact OLED display). The dashboard renders these as-is so the
-  // app and the OLED show identical numbers, useful for debugging.
+  // Sensor readings in µg/m³. The firmware contains a `/2500` divisor
+  // that's actually an empirical sensor-output correction (not display
+  // compression) — the broadcast value is intended as real µg/m³.
+  // See `constants/ble.ts:FIRMWARE_PM_DISPLAY_SCALE` for the full
+  // explanation. The dashboard renders these as-is alongside the
+  // µg/m³ unit label.
   pm25: number | null;
   pm10: number | null;
   aqiLevel: AqiLevel;
@@ -76,11 +79,13 @@ interface DeviceState {
 //   Interim Target 1  ≤ 75
 //   above all targets > 75
 //
-// The firmware divides raw SPS30 values by FIRMWARE_PM_DISPLAY_SCALE
-// (2500) before sending. We classify SCALED values, so we have to divide
-// the thresholds by the same factor. Without this, almost every reading
-// would classify as "good" (since scaled values fall in 0–1 range, well
-// below 15 µg/m³).
+// The dashboard treats the broadcast PM value as raw µg/m³.
+// `FIRMWARE_PM_DISPLAY_SCALE` defaults to `1` so the WHO thresholds
+// below evaluate at their published µg/m³ values. The
+// `threshold / FIRMWARE_PM_DISPLAY_SCALE` pattern is retained as a
+// future-proofing seam — see `constants/ble.ts` for the full reasoning
+// about the firmware's `/2500` divisor and why we treat the broadcast
+// value as µg/m³ rather than trying to undo it.
 const PM25_GOOD_SCALED = 15 / FIRMWARE_PM_DISPLAY_SCALE;            // AQG
 const PM25_FAIR_SCALED = 25 / FIRMWARE_PM_DISPLAY_SCALE;            // IT-4
 const PM25_MODERATE_SCALED = 37.5 / FIRMWARE_PM_DISPLAY_SCALE;      // IT-3

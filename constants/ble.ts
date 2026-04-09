@@ -44,16 +44,36 @@ export const BLE_CONNECT_TIMEOUT_MS = 10_000;
 export const BLE_MAX_RECONNECT_ATTEMPTS = 5;
 export const BLE_RECONNECT_BACKOFF_MS = [0, 1000, 2000, 4000, 8000];
 
-// Firmware compact-display scale. The firmware divides raw SPS30 PM
-// values by 2500 before sending so they fit nicely on the OLED's narrow
-// columns ("PM2.5: 0.234"). We do NOT multiply on the mobile side —
-// the dashboard shows the same scaled values the OLED shows so the two
-// stay consistent for debugging. The constant is kept here as the
-// single source of truth for the scaling, used ONLY for AQI threshold
-// translation in the device store (since the standard 12/35.4/55.4 µg/m³
-// thresholds need to be divided by the same factor to classify scaled
-// values correctly).
-export const FIRMWARE_PM_DISPLAY_SCALE = 2500;
+// Firmware-side unit divisor for PM values.
+//
+// The firmware contains the line `s_mc2p5 = mc2p5 / 2500.0f;` which at
+// first glance looks like "compact-display compression". An earlier
+// version of this app interpreted it that way and divided the WHO
+// thresholds by the same 2500 to compensate. That was wrong.
+//
+// The /2500 is actually an empirical sensor-output correction the
+// firmware author added because the SPS30 driver in their build
+// returns raw values around 30,000× the expected µg/m³ scale (likely
+// due to a unit mismatch in the SensirionUartSps30 library configured
+// for that specific board). After the divisor, the broadcast value is
+// in REAL µg/m³ — `PM25:12.000` means "12 µg/m³", and the OLED's
+// "PM2.5: 12.00" rendering also reads as µg/m³.
+//
+// Confirming evidence: the user observed a dashboard reading of `12`
+// being misclassified as Hazardous (with the old scaled-threshold
+// logic). The only physically plausible interpretation is that the
+// broadcast value is µg/m³ and our classifier was applying the wrong
+// thresholds. A reading of 12 µg/m³ should classify as Good per WHO
+// (24-hour AQG = 15).
+//
+// Mobile-side fix: this constant is now `1` (no-op divisor). The WHO
+// thresholds in `stores/device.store.ts` evaluate at their published
+// µg/m³ values directly. We keep the constant + the
+// `threshold / FIRMWARE_PM_DISPLAY_SCALE` pattern in the store so
+// that if the firmware EVER changes its broadcast unit (e.g. removes
+// the /2500 because they fix the library, or starts sending in a
+// different scale), only this number needs updating.
+export const FIRMWARE_PM_DISPLAY_SCALE = 1;
 
 // Commands (sent as Base64-encoded strings) — DEFINED but NOT WIRED.
 // The current firmware has no write characteristic, so sendCommand()
