@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, ActivityIndicator, Image, ImageBackground, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Plus, Phone, User } from 'lucide-react-native';
+import { Plus, User } from 'lucide-react-native';
 
 import { Button } from '@/components/ui/Button';
 import { useGuardians, type Guardian } from '@/hooks/useGuardians';
@@ -52,7 +52,11 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
   return (
     <View className="flex-1 items-center justify-center px-[24px]">
       <View className="items-center gap-[16px]">
-        <Phone size={48} color="#F04438" />
+        <Image
+          source={require('@/assets/images/contact-empty.png')}
+          className="w-[120px] h-[120px]"
+          resizeMode="contain"
+        />
         <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground text-center">
           No Contacts Added
         </Text>
@@ -80,14 +84,19 @@ export default function Guardians() {
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Hero gradient */}
-      <View className="h-[360px] w-full absolute top-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      {/* Background image + light darkening overlay.
+          pointerEvents:none on both layers so they don't intercept touches. */}
+      <ImageBackground
+        source={require('@/assets/images/others-bg.png')}
+        resizeMode="cover"
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+        imageStyle={bgStyles.image}
+      />
+      <LinearGradient
+        colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.7)']}
+        locations={[0, 0.5, 1]}
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+      />
 
       <SafeAreaView className="flex-1" edges={['top']}>
         {/* Header */}
@@ -153,3 +162,9 @@ export default function Guardians() {
     </View>
   );
 }
+
+// Critical for Android: ImageBackground's inner <Image> needs explicit
+// width/height in `imageStyle`, otherwise it measures to 0×0 and renders nothing.
+const bgStyles = StyleSheet.create({
+  image: { width: '100%', height: '100%' },
+});

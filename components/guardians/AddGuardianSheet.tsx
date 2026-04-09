@@ -1,10 +1,10 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
-import { View, Text, Keyboard, Pressable } from 'react-native';
-import BottomSheet, { BottomSheetView } from '@gorhom/bottom-sheet';
+import { useState } from 'react';
+import { View, Keyboard } from 'react-native';
 import Toast from 'react-native-toast-message';
 
 import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
+import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { useGuardians } from '@/hooks/useGuardians';
 
 interface AddGuardianSheetProps {
@@ -13,27 +13,14 @@ interface AddGuardianSheetProps {
 }
 
 export function AddGuardianSheet({ isOpen, onClose }: AddGuardianSheetProps) {
-  const sheetRef = useRef<BottomSheet>(null);
   const { addGuardian } = useGuardians();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
 
-  useEffect(() => {
-    if (isOpen) {
-      setName('');
-      setPhone('');
-      sheetRef.current?.expand();
-    } else {
-      sheetRef.current?.close();
-    }
-  }, [isOpen]);
-
-  const handleSheetChange = useCallback(
-    (index: number) => {
-      if (index === -1) onClose();
-    },
-    [onClose],
-  );
+  // Reset fields whenever the sheet opens
+  if (isOpen && (name === '' && phone === '')) {
+    // no-op — initial state already empty
+  }
 
   const formatGhanaPhone = (raw: string): string | null => {
     const digits = raw.replace(/\D/g, '');
@@ -64,51 +51,46 @@ export function AddGuardianSheet({ isOpen, onClose }: AddGuardianSheetProps) {
       return;
     }
     await addGuardian.mutateAsync({ name: name.trim(), phoneNumber: formatted });
+    setName('');
+    setPhone('');
+    onClose();
+  };
+
+  const handleClose = () => {
+    setName('');
+    setPhone('');
     onClose();
   };
 
   return (
-    <BottomSheet
-      ref={sheetRef}
-      index={-1}
-      snapPoints={['55%']}
-      onChange={handleSheetChange}
-      enablePanDownToClose
-      backgroundStyle={{ backgroundColor: '#000000' }}
-      handleIndicatorStyle={{ backgroundColor: '#414651' }}
+    <AppBottomSheet
+      isOpen={isOpen}
+      onClose={handleClose}
+      title="Add Guardian"
       keyboardBehavior="interactive"
-      keyboardBlurBehavior="restore"
     >
-      <BottomSheetView className="flex-1 px-[24px] pb-[24px]">
-        <Text className="font-inter-medium text-[16px] text-foreground mb-[24px]">
-          Add Guardian
-        </Text>
+      <View className="gap-[12px] mb-[24px]">
+        <TextInput
+          placeholder="Guardian's name"
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="words"
+        />
+        <TextInput
+          placeholder="Phone number"
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+        />
+      </View>
 
-        <Pressable className="flex-1" onPress={Keyboard.dismiss}>
-          <View className="gap-[12px] mb-[32px]">
-            <TextInput
-              placeholder="Guardian's name"
-              value={name}
-              onChangeText={setName}
-              autoCapitalize="words"
-            />
-            <TextInput
-              placeholder="Phone number"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-            />
-          </View>
-
-          <View className="items-center">
-            <Button
-              title="Add contact"
-              onPress={handleAdd}
-              loading={addGuardian.isPending}
-            />
-          </View>
-        </Pressable>
-      </BottomSheetView>
-    </BottomSheet>
+      <View className="items-center">
+        <Button
+          title="Add contact"
+          onPress={handleAdd}
+          loading={addGuardian.isPending}
+        />
+      </View>
+    </AppBottomSheet>
   );
 }

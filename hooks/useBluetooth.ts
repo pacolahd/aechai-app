@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useBluetoothStore } from '@/stores/bluetooth.store';
 import {
   initBleMonitoring,
@@ -25,7 +25,11 @@ export function useBluetooth() {
     initBleMonitoring();
   }, []);
 
-  const scan = async () => {
+  // Stable function references via useCallback. Without these, every consumer
+  // that includes `scan`/`connect`/etc. in a dep array would re-run their effects
+  // on every render — and on iOS, calling `scan()` repeatedly triggers multiple
+  // permission dialogs which can lock up the touch system on physical devices.
+  const scan = useCallback(async () => {
     const granted = await requestPermissions();
     if (!granted) {
       Toast.show({
@@ -36,24 +40,24 @@ export function useBluetooth() {
       return;
     }
     startScan();
-  };
+  }, []);
 
-  const connect = async (deviceId: string) => {
+  const connect = useCallback(async (deviceId: string) => {
     return connectToDevice(deviceId);
-  };
+  }, []);
 
-  const disconnect = async () => {
+  const disconnect = useCallback(async () => {
     return disconnectDevice();
-  };
+  }, []);
 
-  const sendMistCommand = async (size: 'S' | 'M' | 'L') => {
+  const sendMistCommand = useCallback(async (size: 'S' | 'M' | 'L') => {
     const cmd = size === 'S' ? BLE_COMMANDS.MIST_SMALL
       : size === 'M' ? BLE_COMMANDS.MIST_MEDIUM
       : BLE_COMMANDS.MIST_LARGE;
     return sendCommand(cmd);
-  };
+  }, []);
 
-  const sendSprayModeCommand = async (mode: 'auto' | 'turbo' | 'eco' | 'pulse') => {
+  const sendSprayModeCommand = useCallback(async (mode: 'auto' | 'turbo' | 'eco' | 'pulse') => {
     const cmds: Record<string, string> = {
       auto: BLE_COMMANDS.AUTO_ON,
       turbo: BLE_COMMANDS.MODE_TURBO,
@@ -61,7 +65,7 @@ export function useBluetooth() {
       pulse: BLE_COMMANDS.MODE_PULSE,
     };
     return sendCommand(cmds[mode]);
-  };
+  }, []);
 
   return {
     adapterState,

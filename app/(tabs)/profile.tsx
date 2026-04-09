@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { View, Text, Pressable, ScrollView } from 'react-native';
+import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -74,14 +74,19 @@ export default function Profile() {
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Hero gradient */}
-      <View className="h-[297px] w-full absolute top-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      {/* Background image + light darkening overlay.
+          pointerEvents:none on both layers so they don't intercept touches. */}
+      <ImageBackground
+        source={require('@/assets/images/others-bg.png')}
+        resizeMode="cover"
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+        imageStyle={bgStyles.image}
+      />
+      <LinearGradient
+        colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.7)']}
+        locations={[0, 0.5, 1]}
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+      />
 
       <SafeAreaView className="flex-1" edges={['top']}>
         <ScrollView
@@ -242,3 +247,9 @@ export default function Profile() {
     </View>
   );
 }
+
+// Critical for Android: ImageBackground's inner <Image> needs explicit
+// width/height in `imageStyle`, otherwise it measures to 0×0 and renders nothing.
+const bgStyles = StyleSheet.create({
+  image: { width: '100%', height: '100%' },
+});

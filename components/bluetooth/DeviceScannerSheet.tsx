@@ -1,6 +1,7 @@
-import { useCallback, useRef, useEffect } from 'react';
-import { View, Text } from 'react-native';
-import BottomSheet, { BottomSheetView } from '@gorhom/bottom-sheet';
+import { useEffect, useRef } from 'react';
+import { View } from 'react-native';
+
+import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { DeviceScanner } from './DeviceScanner';
 import { useBluetooth } from '@/hooks/useBluetooth';
 
@@ -10,19 +11,24 @@ interface DeviceScannerSheetProps {
 }
 
 export function DeviceScannerSheet({ isOpen, onClose }: DeviceScannerSheetProps) {
-  const sheetRef = useRef<BottomSheet>(null);
   const { isConnected, isConnecting, scan, adapterState } = useBluetooth();
+  // Ref guard: ensures `scan()` fires AT MOST ONCE per open cycle even if the
+  // effect re-runs (e.g. when adapterState flips). Without this, on iOS the
+  // BLE permission dialog gets requested multiple times and the touch system
+  // locks up.
+  const hasScannedRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
-      sheetRef.current?.expand();
-      if (adapterState === 'on') {
+      if (adapterState === 'on' && !hasScannedRef.current) {
+        hasScannedRef.current = true;
         scan();
       }
     } else {
-      sheetRef.current?.close();
+      // Reset on close so the next open triggers a fresh scan.
+      hasScannedRef.current = false;
     }
-  }, [isOpen]);
+  }, [isOpen, adapterState, scan]);
 
   // Auto-close on successful connection
   useEffect(() => {
@@ -31,29 +37,20 @@ export function DeviceScannerSheet({ isOpen, onClose }: DeviceScannerSheetProps)
     }
   }, [isConnected, isOpen, onClose]);
 
-  const handleSheetChange = useCallback(
-    (index: number) => {
-      if (index === -1) onClose();
-    },
-    [onClose],
-  );
-
   return (
-    <BottomSheet
-      ref={sheetRef}
-      index={-1}
-      snapPoints={['85%']}
-      onChange={handleSheetChange}
+    <AppBottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title={isConnecting ? 'Connecting...' : 'Connect Device'}
+      // Fixed 50% snap — variable scanner content needs a stable container size
+      snapPoints={['50%']}
+      // Don't let users swipe-down close mid-connection
       enablePanDownToClose={!isConnecting}
-      backgroundStyle={{ backgroundColor: '#000000' }}
-      handleIndicatorStyle={{ backgroundColor: '#414651' }}
+      closeOnBackdropPress={!isConnecting}
     >
-      <BottomSheetView className="flex-1 px-[24px] pb-[24px]">
-        <Text className="font-inter-medium text-[16px] text-foreground mb-[16px]">
-          {isConnecting ? 'Connecting...' : 'Connect Device'}
-        </Text>
+      <View style={{ height: 320 }}>
         <DeviceScanner onDeviceConnected={onClose} />
-      </BottomSheetView>
-    </BottomSheet>
+      </View>
+    </AppBottomSheet>
   );
 }

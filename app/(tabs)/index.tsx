@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { View, Text, Pressable, ScrollView } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Location from 'expo-location';
 import {
   MapPin,
-  Bell,
   RefreshCw,
   Bluetooth,
   Battery,
@@ -138,19 +138,69 @@ export default function Dashboard() {
   const { triggerSos, resolveAlert, isActive: sosActive, loading: sosLoading } = useSos();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [locationLabel, setLocationLabel] = useState<string | null>(null);
 
   const aqiColor = AQI_COLORS[aqiLevel] ?? AQI_COLORS.good;
 
+  // Fetch the user's current location once on mount. Uses last-known position
+  // (cached, ~instant) so the dashboard isn't slowed down by a fresh GPS fix.
+  // Falls back silently if permission isn't granted or geocoding fails — the
+  // location row simply doesn't render.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { status: permStatus } = await Location.getForegroundPermissionsAsync();
+        if (permStatus !== 'granted') return;
+        const pos =
+          (await Location.getLastKnownPositionAsync()) ??
+          (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }));
+        if (cancelled || !pos) return;
+        const results = await Location.reverseGeocodeAsync(pos.coords);
+        if (cancelled) return;
+        const place = results[0];
+        if (!place) return;
+        const parts = [place.name, place.city || place.subregion, place.country].filter(Boolean);
+        const dedup: string[] = [];
+        for (const p of parts) if (!dedup.includes(p as string)) dedup.push(p as string);
+        setLocationLabel(dedup.slice(0, 2).join(', ') || null);
+      } catch {
+        // Permission denied / GPS unavailable — leave location empty.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <View className="flex-1 bg-surface">
-      {/* Full-screen hero gradient */}
-      <View className="absolute inset-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      {/* Full-screen background image + darkening gradient overlay.
+          IMPORTANT: ImageBackground with raw `style` (NOT className) AND
+          `imageStyle={{ width:'100%', height:'100%' }}` is the only pattern
+          that works on BOTH iOS and Android. The inner <Image> needs explicit
+          width/height because Android's ReactImageView doesn't derive size
+          from absolute top/right/bottom/left constraints alone. RN's own
+          ImageBackground.js works around this internally only when you pass
+          dimensions to imageStyle — NativeWind className on ImageBackground
+          only styles the wrapper, not the inner Image. */}
+      {/* Background image + darkening overlay.
+          The image is in ImageBackground (with explicit imageStyle dimensions
+          for Android). The gradient is a SIBLING (not a child) so the layers
+          are independent and easy to tweak. Gradient values are deliberately
+          moderate so the image stays visible — bumping above ~0.65 makes the
+          screen look like solid black. */}
+      <ImageBackground
+        source={require('@/assets/images/home-bg.png')}
+        resizeMode="cover"
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+        imageStyle={styles.bgImage}
+      />
+      <LinearGradient
+        colors={['rgba(0,0,0,0.3)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.8)']}
+        locations={[0, 0.5, 1]}
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+      />
 
       <SafeAreaView className="flex-1" edges={['top']}>
         <ScrollView
@@ -160,24 +210,24 @@ export default function Dashboard() {
         >
           {/* Date + Location header */}
           <View className="gap-[16px] mt-[13px]">
-            <View className="flex-row items-start justify-between">
-              <View className="flex-1 gap-[2px]">
-                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
-                  {dayName}
-                </Text>
-                <Text className="font-inter-medium text-[24px] leading-[30px] tracking-[-0.15px] text-foreground">
-                  {monthDay}
-                </Text>
-                {/* Location row hidden until we wire real address from profile/gps */}
-              </View>
-              <View className="flex-row items-center gap-[12px]">
-                {/* Connection status badge — tappable */}
-                <Pressable
-                  onPress={() => isConnected ? setDetailOpen(true) : setScannerOpen(true)}
-                >
-                  <Bell size={24} color="#FDFDFD" />
-                </Pressable>
-              </View>
+            <View className="gap-[2px]">
+              <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+                {dayName}
+              </Text>
+              <Text className="font-inter-medium text-[24px] leading-[30px] tracking-[-0.15px] text-foreground">
+                {monthDay}
+              </Text>
+              {locationLabel ? (
+                <View className="flex-row items-center gap-[6px] mt-[4px]">
+                  <MapPin size={14} color="#A4A7AE" />
+                  <Text
+                    className="font-inter text-[13px] leading-[18px] tracking-[-0.14px] text-foreground-muted flex-1"
+                    numberOfLines={1}
+                  >
+                    {locationLabel}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {/* Last updated — only when there's actual data to update */}
@@ -326,3 +376,9 @@ export default function Dashboard() {
     </View>
   );
 }
+
+// Critical for Android: ImageBackground's inner <Image> needs explicit
+// width/height in `imageStyle`, otherwise it measures to 0×0 and renders nothing.
+const styles = StyleSheet.create({
+  bgImage: { width: '100%', height: '100%' },
+});
