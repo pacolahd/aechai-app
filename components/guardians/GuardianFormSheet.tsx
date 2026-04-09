@@ -191,17 +191,22 @@ export function GuardianFormSheet({ isOpen, onClose, guardian, onDeleted }: Prop
       }
 
       if (!normalizedPhone) {
+        // Bump visibilityTime above the ~4s default — these messages are
+        // multi-line and explain *why* the contact was rejected, so the
+        // user needs more time to read them than a quick success toast.
         if (everyCandidateLooksForeign) {
           Toast.show({
             type: 'error',
             text1: 'Only Ghana numbers are supported',
             text2: `${composedName || 'This contact'} doesn't have a Ghana number on file.`,
+            visibilityTime: 6000,
           });
         } else {
           Toast.show({
             type: 'error',
             text1: "Can't use that contact",
             text2: "Their number isn't a valid Ghana mobile number. Pick another contact or type one manually.",
+            visibilityTime: 6000,
           });
         }
         return;
