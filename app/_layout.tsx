@@ -159,9 +159,18 @@ export default function RootLayout() {
                 </View>
               </ErrorBoundary>
               <StatusBar style="light" />
-              <Toast topOffset={60} config={toastConfig} />
             </GluestackUIProvider>
           </BottomSheetModalProvider>
+          {/* Toast is rendered OUTSIDE BottomSheetModalProvider on purpose.
+              gorhom portals every BottomSheetModal (and its backdrop) into a
+              container that lives at the root of the provider's subtree, so
+              anything mounted INSIDE the provider — even as a sibling rendered
+              after the sheets — paints below the sheet's portal layer. Moving
+              Toast out to be a sibling of the provider (still inside
+              GestureHandlerRootView so it inherits the correct gesture
+              context) puts it above the sheet portal in the React tree, which
+              is what makes toasts visible while a sheet is open. */}
+          <Toast topOffset={60} config={toastConfig} />
         </GestureHandlerRootView>
       </SafeAreaProvider>
     </QueryClientProvider>

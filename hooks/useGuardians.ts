@@ -3,6 +3,26 @@ import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/auth.store';
 import Toast from 'react-native-toast-message';
 import { safeErrorMessage } from '@/lib/errors';
+import { formatGhanaPhone } from '@/lib/guardianPhone';
+
+/**
+ * Defense-in-depth: re-validate any phone number that's about to be written
+ * to the `guardians` table. The form layer (`GuardianFormSheet.handleSubmit`)
+ * already runs `formatGhanaPhone` before calling these mutations, so in the
+ * happy path this is just a re-normalization of an already-canonical
+ * `+233XXXXXXXXX`. The point is that if ANY future code path skips the form
+ * (a future bulk import, a deep link, a programmatic seed), it still can't
+ * land bad data in the row that the SOS backend reads to dispatch SMS.
+ *
+ * Throws so the mutation's `onError` toast surfaces it to the caller.
+ */
+function ensureValidGhanaPhone(input: string): string {
+  const normalized = formatGhanaPhone(input);
+  if (!normalized) {
+    throw new Error('Phone number is not a valid Ghana mobile number');
+  }
+  return normalized;
+}
 
 export interface Guardian {
   id: string;
@@ -44,12 +64,13 @@ export function useGuardians() {
       avatarUrl?: string | null;
     }): Promise<Guardian> => {
       if (!user) throw new Error('Not authenticated');
+      const validatedPhone = ensureValidGhanaPhone(phoneNumber);
       const { data, error } = await supabase
         .from('guardians')
         .insert({
           user_id: user.id,
           name: name.trim(),
-          phone_number: phoneNumber.trim(),
+          phone_number: validatedPhone,
           avatar_url: avatarUrl ?? null,
         })
         .select()
@@ -80,9 +101,10 @@ export function useGuardians() {
       avatarUrl?: string | null;
     }): Promise<Guardian> => {
       if (!user) throw new Error('Not authenticated');
+      const validatedPhone = ensureValidGhanaPhone(phoneNumber);
       const patch: Record<string, unknown> = {
         name: name.trim(),
-        phone_number: phoneNumber.trim(),
+        phone_number: validatedPhone,
       };
       if (avatarUrl !== undefined) patch.avatar_url = avatarUrl;
       const { data, error } = await supabase

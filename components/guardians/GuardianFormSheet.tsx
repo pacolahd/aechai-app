@@ -17,7 +17,7 @@ import {
   guardianAvatarPath,
   pathFromAvatarUrl,
 } from '@/lib/avatars';
-import { formatGhanaPhone } from '@/lib/guardianPhone';
+import { formatGhanaPhone, isLikelyNonGhanaPhone } from '@/lib/guardianPhone';
 
 // A single nativeID we reference from both the name + phone inputs so iOS
 // shows one Done toolbar above whichever keyboard is open. We need this
@@ -127,35 +127,110 @@ export function GuardianFormSheet({ isOpen, onClose, guardian, onDeleted }: Prop
       return;
     }
     try {
-      const contact = await Contacts.presentContactPickerAsync();
-      if (!contact) return; // user cancelled
+      const picked = await Contacts.presentContactPickerAsync();
+      if (!picked) return; // user cancelled
+
+      // The picker doesn't reliably populate every field — on iOS it omits
+      // `image` for performance unless you explicitly request it, and on
+      // Android the shape varies between OEMs. Re-fetch the full contact by
+      // id with the exact fields we care about so the image is always there
+      // when it should be.
+      const contact =
+        (await Contacts.getContactByIdAsync(picked.id, [
+          Contacts.Fields.Name,
+          Contacts.Fields.FirstName,
+          Contacts.Fields.LastName,
+          Contacts.Fields.PhoneNumbers,
+          Contacts.Fields.Image,
+          Contacts.Fields.ImageAvailable,
+        ])) ?? picked;
 
       // Build a name from whatever fields are present. Some Android contacts
       // omit `name` and only have first/last.
       const composedName =
         contact.name?.trim() ||
         [contact.firstName, contact.lastName].filter(Boolean).join(' ').trim();
-      if (composedName) setName(composedName);
 
-      // Phone numbers — most contacts only have one. If there are several,
-      // prefer the one flagged primary, otherwise take the first. We deliberately
-      // do NOT show our own phone-number disambiguation UI here; the user can
-      // edit the field after import.
+      // ─── Phone validation FIRST, prefill SECOND ───────────────────────────
+      // We never want to commit a name/photo from a contact whose number we
+      // can't use — that would just stage a half-imported guardian the user
+      // would later have to clean up manually.
+      //
+      // We try every phone number on the contact (primary first, then the
+      // rest) and use the first one that normalizes to a valid Ghana mobile.
+      // If none of them normalize, we abort the whole import with a clear
+      // toast that distinguishes "all foreign" from "all unrecognized".
       const numbers = contact.phoneNumbers ?? [];
-      const primary =
-        numbers.find((p) => p.isPrimary && p.number) ?? numbers.find((p) => p.number);
-      if (primary?.number) setPhone(primary.number);
+      const candidates = [
+        ...numbers.filter((p) => p.isPrimary && p.number),
+        ...numbers.filter((p) => !p.isPrimary && p.number),
+      ]
+        .map((p) => p.number!)
+        .filter(Boolean);
 
-      // Contact image — if present, copy the URI as a candidate avatar so it
-      // flows through the same upload pipeline as camera/gallery picks. The
-      // contact image URI is a local file:// URI on iOS+Android so the
-      // ImageManipulator pipeline can read it directly. Failures (e.g. iOS
-      // assets-library URIs that the manipulator rejects) are caught at upload
-      // time, where we fall back to inserting without an avatar rather than
-      // failing the whole add.
-      if (contact.imageAvailable && contact.image?.uri) {
-        setLocalAvatarUri(contact.image.uri);
-        setAvatarPreview(contact.image.uri);
+      if (candidates.length === 0) {
+        Toast.show({
+          type: 'error',
+          text1: 'No phone number',
+          text2: `${composedName || 'This contact'} doesn't have a phone number on file.`,
+        });
+        return;
+      }
+
+      let normalizedPhone: string | null = null;
+      let everyCandidateLooksForeign = true;
+      for (const num of candidates) {
+        const result = formatGhanaPhone(num);
+        if (result) {
+          normalizedPhone = result;
+          break;
+        }
+        // Track whether ALL the failing candidates look foreign vs ambiguous,
+        // so we can pick the more specific error message below.
+        if (!isLikelyNonGhanaPhone(num)) everyCandidateLooksForeign = false;
+      }
+
+      if (!normalizedPhone) {
+        if (everyCandidateLooksForeign) {
+          Toast.show({
+            type: 'error',
+            text1: 'Only Ghana numbers are supported',
+            text2: `${composedName || 'This contact'} doesn't have a Ghana number on file.`,
+          });
+        } else {
+          Toast.show({
+            type: 'error',
+            text1: "Can't use that contact",
+            text2: "Their number isn't a valid Ghana mobile number. Pick another contact or type one manually.",
+          });
+        }
+        return;
+      }
+
+      // ─── Commit prefills ─────────────────────────────────────────────────
+      // Phone is valid — only now do we touch state. This way a failed
+      // validation never leaves the form half-populated with stale data.
+      if (composedName) setName(composedName);
+      setPhone(normalizedPhone);
+
+      // Contact image — flows through the same upload pipeline as
+      // camera/gallery picks. We don't gate on `imageAvailable` because some
+      // platforms leave it undefined while still populating `image.uri`.
+      //
+      // iOS quirk: expo-contacts returns the image URI as a BARE absolute
+      // path (e.g. `/var/mobile/.../Data.png`) rather than `file:///...`.
+      // Without the `file://` scheme, RN's image loader prints a noisy
+      // "RCTBlobManager and RCTDataRequestHandler reported equal priority"
+      // warning every time the image is rendered, because both URL request
+      // handlers claim the unscheme'd path. Normalizing once here makes the
+      // warning go away and routes the load unambiguously through the file
+      // handler. Camera/gallery URIs already include the scheme, so this
+      // is a no-op for those.
+      const rawImageUri = contact.image?.uri;
+      if (rawImageUri) {
+        const imageUri = rawImageUri.startsWith('/') ? `file://${rawImageUri}` : rawImageUri;
+        setLocalAvatarUri(imageUri);
+        setAvatarPreview(imageUri);
         setClearAvatar(false);
       }
     } catch (error: any) {
@@ -181,11 +256,22 @@ export function GuardianFormSheet({ isOpen, onClose, guardian, onDeleted }: Prop
     }
     const formattedPhone = formatGhanaPhone(phone);
     if (!formattedPhone) {
-      Toast.show({
-        type: 'error',
-        text1: 'Invalid phone number',
-        text2: 'Enter a valid Ghana number (e.g., 024 123 4567)',
-      });
+      // Distinguish between a non-Ghana international number and a malformed
+      // Ghana number — the user needs different actions in each case (pick
+      // a different contact vs fix the digits).
+      if (isLikelyNonGhanaPhone(phone)) {
+        Toast.show({
+          type: 'error',
+          text1: 'Only Ghana numbers are supported',
+          text2: 'Guardians must have a Ghana phone number to receive SMS alerts.',
+        });
+      } else {
+        Toast.show({
+          type: 'error',
+          text1: 'Invalid phone number',
+          text2: 'Enter a valid Ghana number (e.g., 024 123 4567)',
+        });
+      }
       return;
     }
 
