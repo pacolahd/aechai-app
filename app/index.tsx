@@ -1,54 +1,68 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
 
+/**
+ * Root entry. Acts as the auth + onboarding gate. Renders nothing of its own —
+ * just decides which navigator to redirect into based on session + onboarding
+ * state. Uses declarative `<Redirect>` so React re-evaluates on every state
+ * change (no useEffect race conditions like Closet Heritage's pattern).
+ */
 export default function Index() {
-  const router = useRouter();
   const { session, isLoading } = useAuthStore();
+  const [onboardingChecked, setOnboardingChecked] = useState(false);
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
 
   useEffect(() => {
-    if (isLoading) return;
-
     if (!session) {
-      router.replace('/(auth)/onboarding');
+      // No session — mark checked so we can redirect to auth.
+      // Skip while session is still restoring on cold start.
+      if (!isLoading) {
+        setOnboardingChecked(true);
+      }
       return;
     }
 
-    // Check onboarding status
+    // Session arrived — query onboarding status
+    setOnboardingChecked(false);
+    setHasCompletedOnboarding(false);
+
     const checkOnboarding = async () => {
       try {
-        // maybeSingle returns null data (no error) when no rows found
-        const { data, error } = await supabase
+        const { data } = await supabase
           .from('profiles')
           .select('onboarding_completed')
           .eq('id', session.user.id)
           .maybeSingle();
-
-        if (error) {
-          // Real error (network, RLS, etc.) — go to tabs rather than
-          // sending an already-onboarded user back to setup
-          router.replace('/(tabs)');
-          return;
-        }
-
-        if (!data || !data.onboarding_completed) {
-          router.replace('/setup/name');
-        } else {
-          router.replace('/(tabs)');
-        }
+        setHasCompletedOnboarding(data?.onboarding_completed ?? false);
       } catch {
-        router.replace('/(tabs)');
+        // Real error (network, RLS, etc.) — assume completed (better than
+        // wrongly re-onboarding a returning user)
+        setHasCompletedOnboarding(true);
+      } finally {
+        setOnboardingChecked(true);
       }
     };
 
     checkOnboarding();
-  }, [session, isLoading, router]);
+  }, [session, isLoading]);
 
-  return (
-    <View className="flex-1 items-center justify-center bg-surface">
-      <ActivityIndicator size="large" color="#C7CEA1" />
-    </View>
-  );
+  // Still resolving — show a centered loading spinner instead of redirecting
+  if (isLoading || !onboardingChecked) {
+    return (
+      <View className="flex-1 items-center justify-center bg-surface">
+        <ActivityIndicator size="large" color="#C7CEA1" />
+      </View>
+    );
+  }
+
+  // Authenticated → tabs (or back into setup if not onboarded)
+  if (session) {
+    return <Redirect href={hasCompletedOnboarding ? '/(tabs)' : '/setup/name'} />;
+  }
+
+  // Not authenticated → onboarding carousel
+  return <Redirect href="/(auth)/onboarding" />;
 }

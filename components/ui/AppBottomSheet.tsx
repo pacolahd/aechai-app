@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BottomSheetModal,
   BottomSheetView,
@@ -12,6 +13,12 @@ interface AppBottomSheetProps {
   onClose: () => void;
   /** Title shown at the top of the sheet (optional) */
   title?: string;
+  /**
+   * Optional element rendered at the right of the title row, on the same
+   * horizontal line as the title. Use for status indicators or actions
+   * (e.g. "Still scanning..." / "Rescan" in the device scanner sheet).
+   */
+  titleRight?: ReactNode;
   /**
    * Fixed snap points (heights, e.g. ['50%']). If omitted, the sheet auto-sizes
    * to its content via gorhom's `enableDynamicSizing`.
@@ -42,6 +49,7 @@ export function AppBottomSheet({
   isOpen,
   onClose,
   title,
+  titleRight,
   snapPoints,
   enablePanDownToClose = true,
   closeOnBackdropPress = true,
@@ -49,6 +57,7 @@ export function AppBottomSheet({
   children,
 }: AppBottomSheetProps) {
   const sheetRef = useRef<BottomSheetModal>(null);
+  const insets = useSafeAreaInsets();
   const enableDynamicSizing = !snapPoints;
 
   useEffect(() => {
@@ -86,21 +95,33 @@ export function AppBottomSheet({
       enablePanDownToClose={enablePanDownToClose}
       backdropComponent={renderBackdrop}
       backgroundStyle={{
-        backgroundColor: '#1A1A1A',
+        backgroundColor: '#000000',
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
-        borderTopWidth: 0.5,
-        borderColor: 'rgba(255,255,255,0.25)',
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.2)',
       }}
       handleIndicatorStyle={{ backgroundColor: '#414651', width: 40 }}
       keyboardBehavior={keyboardBehavior}
       keyboardBlurBehavior="restore"
     >
-      <BottomSheetView className="px-[24px] pt-[8px] pb-[24px]">
-        {title ? (
-          <Text className="font-inter-medium text-[16px] text-foreground mb-[20px] mt-[4px]">
-            {title}
-          </Text>
+      {/* paddingBottom = base 24 + safe-area inset so content (especially the
+          last button) always clears the iPhone home indicator. Without this,
+          buttons in dynamic-sized sheets visually touch the bottom edge. */}
+      <BottomSheetView
+        className="px-[24px] pt-[8px]"
+        style={{ paddingBottom: 24 + insets.bottom }}
+      >
+        {title || titleRight ? (
+          <View className="flex-row items-center justify-between gap-[12px] mb-[20px] mt-[4px]">
+            <Text
+              className="font-inter-medium text-[16px] text-foreground flex-1"
+              numberOfLines={1}
+            >
+              {title}
+            </Text>
+            {titleRight}
+          </View>
         ) : null}
         {children}
       </BottomSheetView>

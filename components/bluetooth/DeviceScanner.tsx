@@ -13,9 +13,16 @@ interface DeviceScannerProps {
    * by the dashboard reconnect flow (no valid skip target).
    */
   onSkip?: () => void;
+  /**
+   * Hide the internal "Still scanning..." / "Rescan" toggle that lives at the
+   * top of the device-list state. Used by `DeviceScannerSheet` which renders
+   * the same toggle as `titleRight` on the sheet header instead, so the toggle
+   * sits next to "Connect Device" rather than below it.
+   */
+  hideStatusToggle?: boolean;
 }
 
-export function DeviceScanner({ onDeviceConnected, onSkip }: DeviceScannerProps) {
+export function DeviceScanner({ onDeviceConnected, onSkip, hideStatusToggle }: DeviceScannerProps) {
   const {
     adapterState,
     status,
@@ -198,31 +205,29 @@ export function DeviceScanner({ onDeviceConnected, onSkip }: DeviceScannerProps)
   // ─── Device list ────────────────────────────────────────────────
   return (
     <View className="flex-1">
-      {/* Header */}
-      <View className="flex-row items-center justify-between mb-[16px]">
-        <Text className="font-inter-medium text-[16px] text-foreground">
-          Select a Device
-        </Text>
-        {scanComplete && (
-          <Pressable
-            onPress={scan}
-            className="flex-row items-center gap-[4px]"
-          >
-            <RefreshCw size={14} color="#C7CEA1" />
-            <Text className="font-inter-medium text-[12px] text-btn-primary">
-              Rescan
-            </Text>
-          </Pressable>
-        )}
-      </View>
-
-      {/* Still scanning indicator */}
-      {isScanning && hasDevices && (
-        <View className="flex-row items-center gap-[10px] mb-[12px]">
-          <ActivityIndicator size="small" color="#A4A7AE" />
-          <Text className="font-inter text-[12px] text-foreground-muted">
-            Still scanning...
-          </Text>
+      {/* Top-right action — toggles between "Still scanning..." (in flight)
+          and "Rescan" (when complete). Hidden when used in `DeviceScannerSheet`,
+          which renders the same toggle in the sheet title row instead. */}
+      {!hideStatusToggle && (
+        <View className="flex-row items-center justify-end mb-[12px] h-[20px]">
+          {isScanning ? (
+            <View className="flex-row items-center gap-[6px]">
+              <ActivityIndicator size="small" color="#A4A7AE" />
+              <Text className="font-inter text-[12px] text-foreground-muted">
+                Still scanning...
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={scan}
+              className="flex-row items-center gap-[4px]"
+            >
+              <RefreshCw size={14} color="#C7CEA1" />
+              <Text className="font-inter-medium text-[12px] text-btn-primary">
+                Rescan
+              </Text>
+            </Pressable>
+          )}
         </View>
       )}
 
@@ -249,6 +254,11 @@ export function DeviceScanner({ onDeviceConnected, onSkip }: DeviceScannerProps)
           </Pressable>
         ))}
       </View>
+
+      {/* Bottom hint */}
+      <Text className="font-inter text-[12px] text-foreground-muted text-center mt-[16px]">
+        Select a device to connect
+      </Text>
     </View>
   );
 }

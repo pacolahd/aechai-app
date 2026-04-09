@@ -33,7 +33,7 @@ export default function SetupName() {
       return;
     }
     setFullName(trimmed);
-    router.push('/setup/health-condition');
+    router.push('/setup/connect-device');
   };
 
   return (
@@ -49,7 +49,7 @@ export default function SetupName() {
             <View className="flex-1 px-[24px]">
               {/* Progress bar (no back — name is the first onboarding step) */}
               <View className="pt-[18px]">
-                <ProgressBar progress={1 / 6} />
+                <ProgressBar progress={1 / 5} />
               </View>
 
               {/* Content */}

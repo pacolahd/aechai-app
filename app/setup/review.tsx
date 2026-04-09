@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   User,
-  Heart,
   Smartphone,
   MapPin,
   ChevronRight,
@@ -20,14 +19,6 @@ import { SetupHero } from '@/components/ui/SetupHero';
 import { useOnboardingStore } from '@/stores/onboarding.store';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
-
-const CONDITION_LABELS: Record<string, string> = {
-  asthma: 'Asthma',
-  copd: 'COPD',
-  lung_cancer: 'Lung cancer',
-  tuberculosis: 'Tuberculosis',
-  other: 'Other',
-};
 
 interface ReviewRowProps {
   icon: typeof User;
@@ -112,7 +103,6 @@ export default function SetupReview() {
   const user = useAuthStore((s) => s.user);
   const {
     fullName,
-    healthCondition,
     deviceConnected,
     locationAllowed,
     locationAddress,
@@ -128,7 +118,6 @@ export default function SetupReview() {
         {
           id: user.id,
           full_name: fullName,
-          health_condition: healthCondition,
           onboarding_completed: true,
           location_enabled: locationAllowed,
           updated_at: new Date().toISOString(),
@@ -182,15 +171,6 @@ export default function SetupReview() {
               label="Name"
               value={fullName || 'Not set'}
               onEdit={() => router.push('/setup/name')}
-            />
-            <ReviewRow
-              icon={Heart}
-              iconAccentColor="#F472B6"
-              label="Health condition"
-              value={
-                healthCondition ? CONDITION_LABELS[healthCondition] : 'Not selected'
-              }
-              onEdit={() => router.push('/setup/health-condition')}
             />
             <ReviewRow
               icon={Smartphone}

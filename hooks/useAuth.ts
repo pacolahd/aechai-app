@@ -9,6 +9,7 @@ import {
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { supabase } from '@/lib/supabase';
 import { safeErrorMessage } from '@/lib/errors';
+import { useAuthStore } from '@/stores/auth.store';
 import Toast from 'react-native-toast-message';
 
 // Configure Google Sign-In once at module load.
@@ -142,6 +143,11 @@ export function useAuth() {
     }
   };
 
+  /**
+   * Used by the password RESET flow (forgot password → email OTP → set new).
+   * After OTP verification, Supabase grants a temporary recovery session and
+   * `updateUser({ password })` works without needing the old password.
+   */
   const updatePassword = async (newPassword: string) => {
     setLoading('updatePassword');
     try {
@@ -153,6 +159,112 @@ export function useAuth() {
       return { success: true };
     } catch (error: any) {
       Toast.show({ type: 'error', text1: 'Update failed', text2: safeErrorMessage(error) });
+      return { success: false, error: error.message };
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  /**
+   * In-app CHANGE password flow (Settings → Edit profile → Password).
+   *
+   * Two-step Pattern B (per Supabase docs + auth-js source review):
+   *   1. signInWithPassword(currentPassword) — verifies the current password
+   *      AND refreshes session.created_at server-side, satisfying both:
+   *        a) "Require current password when updating" toggle
+   *        b) "Secure password change" 24h freshness window
+   *      (refreshSession() does NOT work — GoTrue checks created_at, not token freshness)
+   *   2. updateUser({ password: newPassword })
+   *
+   * Side effects to be aware of:
+   *   - signInWithPassword fires SIGNED_IN on onAuthStateChange. In this app's
+   *     _layout.tsx the handler only acts on SIGNED_OUT, so no behavioral impact.
+   *   - updateUser({password}) invalidates the user's OTHER device sessions
+   *     (per gotrue#1579). Current session is preserved.
+   *
+   * SSO-only users (Google/Apple) have no password set, so signInWithPassword
+   * returns invalid_credentials. We surface this as "no password set" and the
+   * UI should ideally hide the change-password link for these users entirely.
+   */
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    setLoading('updatePassword');
+    try {
+      // Get the user's email from the current session
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user?.email) {
+        Toast.show({ type: 'error', text1: 'Not signed in' });
+        return { success: false, error: 'Not signed in' };
+      }
+
+      // Step 1: verify current password (also refreshes session.created_at)
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+      if (signInError) {
+        // Detect SSO-only users — they have no password to verify against
+        const hasPasswordIdentity = user.identities?.some(
+          (i) => i.provider === 'email',
+        );
+        if (!hasPasswordIdentity) {
+          Toast.show({
+            type: 'error',
+            text1: 'No password set',
+            text2: 'You signed in via Google/Apple. Manage your password there.',
+          });
+        } else {
+          Toast.show({
+            type: 'error',
+            text1: 'Current password is incorrect',
+          });
+        }
+        return { success: false, error: signInError.message };
+      }
+
+      // Step 2: update to the new password
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (updateError) {
+        // Map known GoTrue error codes to friendlier messages
+        const code = (updateError as any).code || '';
+        const msg = updateError.message || '';
+        if (code === 'same_password' || msg.toLowerCase().includes('should be different')) {
+          Toast.show({
+            type: 'error',
+            text1: 'New password must be different',
+            text2: 'Please choose a different password from your current one.',
+          });
+        } else if (code === 'weak_password') {
+          Toast.show({
+            type: 'error',
+            text1: 'Password too weak',
+            text2: 'Try a longer password with a mix of letters, numbers, and symbols.',
+          });
+        } else {
+          Toast.show({
+            type: 'error',
+            text1: 'Update failed',
+            text2: safeErrorMessage(updateError),
+          });
+        }
+        return { success: false, error: updateError.message };
+      }
+
+      Toast.show({
+        type: 'success',
+        text1: 'Password updated',
+        text2: 'Other devices will be signed out.',
+      });
+      return { success: true };
+    } catch (error: any) {
+      Toast.show({
+        type: 'error',
+        text1: 'Update failed',
+        text2: safeErrorMessage(error),
+      });
       return { success: false, error: error.message };
     } finally {
       setLoading(null);
@@ -278,6 +390,12 @@ export function useAuth() {
       if (error) throw error;
     } catch (error: any) {
       Toast.show({ type: 'error', text1: 'Sign out failed', text2: safeErrorMessage(error) });
+    } finally {
+      // CRITICAL: reset the auth store SYNCHRONOUSLY so callers can immediately
+      // navigate to an auth screen without waiting for `onAuthStateChange` to
+      // fire (which is async and can lag behind the navigation, causing the
+      // user to be bounced right back into the protected area).
+      useAuthStore.getState().reset();
     }
   };
 
@@ -291,7 +409,8 @@ export function useAuth() {
     verifyOtp,
     resendOtp,
     resetPasswordForEmail,
-    updatePassword,
+    updatePassword,  // for password RESET flow (after OTP verification)
+    changePassword,  // for in-app CHANGE password flow (verifies current first)
     checkOnboardingStatus,
     signOut,
   };

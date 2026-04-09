@@ -71,7 +71,7 @@ export default function SetupConnectDevice() {
           <View className="flex-row items-center gap-[8px]">
             <BackButton />
             <View className="flex-1">
-              <ProgressBar progress={3 / 6} />
+              <ProgressBar progress={2 / 5} />
             </View>
           </View>
         </View>

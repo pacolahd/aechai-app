@@ -1,8 +1,8 @@
-import { useCallback, useRef, useEffect } from 'react';
 import { View, Text } from 'react-native';
-import BottomSheet, { BottomSheetView } from '@gorhom/bottom-sheet';
 import type { LucideIcon } from 'lucide-react-native';
+
 import { Button } from '@/components/ui/Button';
+import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -15,6 +15,11 @@ interface ConfirmModalProps {
   onConfirm: () => void;
 }
 
+/**
+ * Confirmation prompt rendered as a bottom sheet via the shared AppBottomSheet
+ * wrapper. Inherits all the central sheet behavior automatically — portaled
+ * above the tab bar, tap-out closes, dynamic content sizing, top border, etc.
+ */
 export function ConfirmModal({
   isOpen,
   onClose,
@@ -25,41 +30,16 @@ export function ConfirmModal({
   confirmVariant = 'destructive',
   onConfirm,
 }: ConfirmModalProps) {
-  const sheetRef = useRef<BottomSheet>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      sheetRef.current?.expand();
-    } else {
-      sheetRef.current?.close();
-    }
-  }, [isOpen]);
-
-  const handleSheetChange = useCallback(
-    (index: number) => {
-      if (index === -1) onClose();
-    },
-    [onClose],
-  );
-
   return (
-    <BottomSheet
-      ref={sheetRef}
-      index={-1}
-      snapPoints={['45%']}
-      onChange={handleSheetChange}
-      enablePanDownToClose
-      backgroundStyle={{ backgroundColor: '#000000' }}
-      handleIndicatorStyle={{ backgroundColor: '#414651' }}
-    >
-      <BottomSheetView className="flex-1 items-center px-[16px] pb-[24px]">
+    <AppBottomSheet isOpen={isOpen} onClose={onClose}>
+      <View className="items-center">
         {/* Icon */}
         <View className="mb-[16px]">
           <Icon size={48} color={confirmVariant === 'destructive' ? '#F04438' : '#C7CEA1'} />
         </View>
 
         {/* Text */}
-        <View className="gap-[12px] w-full mb-[16px]">
+        <View className="gap-[12px] w-full mb-[20px]">
           <Text className="font-inter-semibold text-[16px] leading-[22px] tracking-[-0.18px] text-white text-center">
             {title}
           </Text>
@@ -68,20 +48,27 @@ export function ConfirmModal({
           </Text>
         </View>
 
-        {/* Buttons */}
-        <View className="w-[236px] gap-[8px]">
-          <Button
-            title={confirmLabel}
-            variant={confirmVariant}
-            onPress={onConfirm}
-          />
-          <Button
-            title="Go back"
-            variant="cancel"
-            onPress={onClose}
-          />
+        {/* Buttons — horizontal, equal-width side by side.
+            Destructive/primary action on the LEFT, "Go back" on the RIGHT. */}
+        <View className="flex-row gap-[12px] w-full">
+          <View className="flex-1">
+            <Button
+              title={confirmLabel}
+              variant={confirmVariant}
+              onPress={onConfirm}
+              fullWidth
+            />
+          </View>
+          <View className="flex-1">
+            <Button
+              title="Go back"
+              variant="cancel"
+              onPress={onClose}
+              fullWidth
+            />
+          </View>
         </View>
-      </BottomSheetView>
-    </BottomSheet>
+      </View>
+    </AppBottomSheet>
   );
 }

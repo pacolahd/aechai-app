@@ -10,21 +10,11 @@ import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
-import type { HealthCondition } from '@/stores/onboarding.store';
-
-const CONDITIONS: { label: string; value: HealthCondition }[] = [
-  { label: 'Asthma', value: 'asthma' },
-  { label: 'COPD', value: 'copd' },
-  { label: 'Lung cancer', value: 'lung_cancer' },
-  { label: 'Tuberculosis', value: 'tuberculosis' },
-  { label: 'Other', value: 'other' },
-];
 
 export default function EditProfile() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [name, setName] = useState('');
-  const [condition, setCondition] = useState<HealthCondition | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
 
@@ -34,13 +24,12 @@ export default function EditProfile() {
       try {
         const { data, error } = await supabase
           .from('profiles')
-          .select('full_name, health_condition')
+          .select('full_name')
           .eq('id', user.id)
           .maybeSingle();
         if (error) throw error;
         if (data) {
           setName(data.full_name || '');
-          setCondition(data.health_condition as HealthCondition | null);
         }
       } catch (error: any) {
         Toast.show({ type: 'error', text1: 'Failed to load profile', text2: error.message });
@@ -62,7 +51,6 @@ export default function EditProfile() {
     try {
       const { error } = await supabase.from('profiles').update({
         full_name: trimmed,
-        health_condition: condition,
         updated_at: new Date().toISOString(),
       }).eq('id', user.id);
       if (error) throw error;
@@ -118,34 +106,6 @@ export default function EditProfile() {
                 </Text>
                 <ChevronRight size={16} color="#A4A7AE" />
               </Pressable>
-
-              {/* Health condition selector */}
-              <View className="gap-[16px]">
-                {CONDITIONS.map(({ label, value }) => (
-                  <Pressable
-                    key={value}
-                    onPress={() => setCondition(condition === value ? null : value)}
-                    className={`flex-row items-center gap-[8px] h-[48px] px-[14px] rounded-[18px] bg-surface-secondary ${
-                      condition === value ? 'border border-btn-primary' : ''
-                    }`}
-                  >
-                    <View
-                      className={`size-[12px] rounded-full border ${
-                        condition === value
-                          ? 'border-btn-primary bg-btn-primary'
-                          : 'border-foreground-muted'
-                      }`}
-                    />
-                    <Text
-                      className={`font-inter text-[14px] leading-[20px] tracking-[-0.16px] ${
-                        condition === value ? 'text-foreground' : 'text-foreground-muted'
-                      }`}
-                    >
-                      {label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
             </View>
           </View>
 

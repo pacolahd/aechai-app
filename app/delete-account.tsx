@@ -31,8 +31,11 @@ export default function DeleteAccount() {
         await supabase.from('profiles').delete().eq('id', user.id);
       }
       await supabase.auth.signOut();
+      // Reset the auth store synchronously so the next screen mounts with
+      // session=null and the auth-only navigator can take over.
+      useAuthStore.getState().reset();
       Toast.show({ type: 'success', text1: 'Account deleted' });
-      router.replace('/');
+      router.replace('/(auth)/onboarding');
     } catch (error: any) {
       Toast.show({ type: 'error', text1: 'Failed to delete', text2: error.message });
     } finally {

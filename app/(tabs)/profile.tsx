@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
 import { SprayModeSheet } from '@/components/profile/SprayModeSheet';
 import { ConfirmModal } from '@/components/profile/ConfirmModal';
+import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
 
 const SPRAY_LABELS: Record<string, string> = {
   auto: 'Auto', turbo: 'Turbo', eco: 'Eco', pulse: 'Pulse',
@@ -38,6 +39,7 @@ export default function Profile() {
   const [spraySheetOpen, setSpraySheetOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   // Refresh profile name from DB on every focus
   useFocusEffect(
@@ -59,7 +61,12 @@ export default function Profile() {
     try {
       await signOut();
     } finally {
-      router.replace('/');
+      // Navigate DIRECTLY to an auth screen instead of going through `/`.
+      // The root index.tsx has its own redirect logic that races with the
+      // onAuthStateChange listener — by jumping straight to onboarding we
+      // bypass the race entirely. signOut() also resets the auth store
+      // synchronously so the auth navigator can mount cleanly.
+      router.replace('/(auth)/onboarding');
     }
   }, [signOut, router]);
 
@@ -133,12 +140,18 @@ export default function Profile() {
                     </Text>
                   </View>
                 </View>
-                <View className="h-[68px] w-[38px] items-center justify-center">
-                  <Bluetooth size={24} color={isConnected ? '#85E13A' : '#A4A7AE'} />
-                </View>
+                <Image
+                  source={
+                    isConnected
+                      ? require('@/assets/images/device-connected.png')
+                      : require('@/assets/images/device-disconnected.png')
+                  }
+                  className="h-[68px] w-[51px]"
+                  resizeMode="contain"
+                />
               </View>
               <Pressable
-                onPress={() => isConnected ? setDisconnectModalOpen(true) : router.push('/setup/scan-devices' as any)}
+                onPress={() => (isConnected ? setDisconnectModalOpen(true) : setScannerOpen(true))}
                 className="bg-surface-darker rounded-[8px] p-[10px] items-center"
               >
                 <Text
@@ -222,14 +235,15 @@ export default function Profile() {
         </ScrollView>
       </SafeAreaView>
 
-      {/* Modals */}
+      {/* Modals + sheets */}
       <SprayModeSheet isOpen={spraySheetOpen} onClose={() => setSpraySheetOpen(false)} />
+      <DeviceScannerSheet isOpen={scannerOpen} onClose={() => setScannerOpen(false)} />
       <ConfirmModal
         isOpen={logoutModalOpen}
         onClose={() => setLogoutModalOpen(false)}
         icon={LogOut}
         title="Logout?"
-        body="You're about to log out. Don't worry — you can sign back in whenever you like."
+        body="You're about to log out. You can sign back in whenever you like."
         confirmLabel="Logout"
         confirmVariant="destructive"
         onConfirm={handleLogout}

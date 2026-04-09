@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { RefreshCw } from 'lucide-react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { DeviceScanner } from './DeviceScanner';
@@ -11,7 +12,15 @@ interface DeviceScannerSheetProps {
 }
 
 export function DeviceScannerSheet({ isOpen, onClose }: DeviceScannerSheetProps) {
-  const { isConnected, isConnecting, scan, adapterState } = useBluetooth();
+  const {
+    isConnected,
+    isConnecting,
+    isScanning,
+    scan,
+    adapterState,
+    scannedDevices,
+  } = useBluetooth();
+  const hasDevices = scannedDevices.length > 0;
   // Ref guard: ensures `scan()` fires AT MOST ONCE per open cycle even if the
   // effect re-runs (e.g. when adapterState flips). Without this, on iOS the
   // BLE permission dialog gets requested multiple times and the touch system
@@ -37,11 +46,35 @@ export function DeviceScannerSheet({ isOpen, onClose }: DeviceScannerSheetProps)
     }
   }, [isConnected, isOpen, onClose]);
 
+  // Right side of the sheet title row. Only renders when there's an actual
+  // device list visible (hasDevices) — otherwise the centered "Looking for
+  // devices..." / "No devices found" card has its own affordances and a
+  // top-right toggle would be redundant.
+  let titleRight: React.ReactNode = null;
+  if (!isConnecting && hasDevices) {
+    titleRight = isScanning ? (
+      <View className="flex-row items-center gap-[6px]">
+        <ActivityIndicator size="small" color="#A4A7AE" />
+        <Text className="font-inter text-[12px] text-foreground-muted">
+          Still scanning...
+        </Text>
+      </View>
+    ) : (
+      <Pressable onPress={scan} className="flex-row items-center gap-[4px]">
+        <RefreshCw size={14} color="#C7CEA1" />
+        <Text className="font-inter-medium text-[12px] text-btn-primary">
+          Rescan
+        </Text>
+      </Pressable>
+    );
+  }
+
   return (
     <AppBottomSheet
       isOpen={isOpen}
       onClose={onClose}
       title={isConnecting ? 'Connecting...' : 'Connect Device'}
+      titleRight={titleRight}
       // Fixed 50% snap — variable scanner content needs a stable container size
       snapPoints={['50%']}
       // Don't let users swipe-down close mid-connection
@@ -49,7 +82,7 @@ export function DeviceScannerSheet({ isOpen, onClose }: DeviceScannerSheetProps)
       closeOnBackdropPress={!isConnecting}
     >
       <View style={{ height: 320 }}>
-        <DeviceScanner onDeviceConnected={onClose} />
+        <DeviceScanner onDeviceConnected={onClose} hideStatusToggle />
       </View>
     </AppBottomSheet>
   );
