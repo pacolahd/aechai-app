@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Text, Pressable, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
 import { ImageCaptureModal } from '@/components/capture/ImageCaptureModal';
+import { ProfilePhotoViewer } from '@/components/profile/ProfilePhotoViewer';
 import { useAuthStore } from '@/stores/auth.store';
 import { useUserAvatar } from '@/hooks/useUserAvatar';
 import { supabase } from '@/lib/supabase';
@@ -22,9 +23,21 @@ export default function EditProfile() {
   const [saving, setSaving] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
 
   const { upload: uploadAvatar, remove: removeAvatar, uploading: avatarUploading } =
     useUserAvatar(avatarUrl, setAvatarUrl);
+
+  // See profile.tsx for the rationale: tap shows the viewer (with explicit
+  // edit + remove affordances), not the camera. Only when there's no photo
+  // to view do we shortcut to the capture flow.
+  const handleAvatarTap = useCallback(() => {
+    if (avatarUrl) {
+      setPhotoViewerOpen(true);
+    } else {
+      setAvatarSheetOpen(true);
+    }
+  }, [avatarUrl]);
 
   useEffect(() => {
     if (!user) return;
@@ -96,25 +109,32 @@ export default function EditProfile() {
               </Text>
             </View>
 
-            {/* Avatar — tap to change */}
+            {/* Avatar — tap photo to view, tap camera badge to edit straight */}
             <View className="items-center mt-[8px] mb-[24px]">
               <Avatar
                 uri={avatarUrl}
                 size={96}
                 editable
                 loading={avatarUploading}
-                onPress={() => setAvatarSheetOpen(true)}
+                onPress={handleAvatarTap}
+                onEditPress={() => setAvatarSheetOpen(true)}
               />
             </View>
 
-            {/* Name input */}
+            {/* Form fields */}
             <View className="gap-[24px] mt-[16px]">
-              <TextInput
-                placeholder="Your full name"
-                value={name}
-                onChangeText={setName}
-                autoCapitalize="words"
-              />
+              {/* Name field with explicit label above */}
+              <View className="gap-[6px]">
+                <Text className="font-inter-medium text-[13px] tracking-[-0.14px] text-foreground-light">
+                  Name
+                </Text>
+                <TextInput
+                  placeholder="Your full name"
+                  value={name}
+                  onChangeText={setName}
+                  autoCapitalize="words"
+                />
+              </View>
 
               {/* Change password link */}
               <Pressable
@@ -122,7 +142,7 @@ export default function EditProfile() {
                 className="bg-surface-secondary h-[48px] flex-row items-center justify-between px-[14px] rounded-[18px]"
               >
                 <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
-                  Password
+                  Change password
                 </Text>
                 <ChevronRight size={16} color="#A4A7AE" />
               </Pressable>
@@ -136,6 +156,13 @@ export default function EditProfile() {
         </Pressable>
       </KeyboardAvoidingView>
 
+      <ProfilePhotoViewer
+        visible={photoViewerOpen}
+        uri={avatarUrl}
+        onClose={() => setPhotoViewerOpen(false)}
+        onEdit={() => setAvatarSheetOpen(true)}
+        onRemove={removeAvatar}
+      />
       <ImageCaptureModal
         visible={avatarSheetOpen}
         onClose={() => setAvatarSheetOpen(false)}

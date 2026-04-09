@@ -22,6 +22,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
 import { SprayModeSheet } from '@/components/profile/SprayModeSheet';
 import { ConfirmModal } from '@/components/profile/ConfirmModal';
+import { ProfilePhotoViewer } from '@/components/profile/ProfilePhotoViewer';
 import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { ImageCaptureModal } from '@/components/capture/ImageCaptureModal';
@@ -44,6 +45,19 @@ export default function Profile() {
   const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
+
+  // Tap-to-view pattern: tapping the avatar opens the photo viewer FIRST
+  // (where the user can also choose to edit or remove). Only when there's
+  // no photo to view do we skip straight to the camera capture flow —
+  // there's nothing to view in that case.
+  const handleAvatarTap = useCallback(() => {
+    if (avatarUrl) {
+      setPhotoViewerOpen(true);
+    } else {
+      setAvatarSheetOpen(true);
+    }
+  }, [avatarUrl]);
 
   const { upload: uploadAvatar, remove: removeAvatar, uploading: avatarUploading } =
     useUserAvatar(avatarUrl, setAvatarUrl);
@@ -130,7 +144,8 @@ export default function Profile() {
               size={70}
               editable
               loading={avatarUploading}
-              onPress={() => setAvatarSheetOpen(true)}
+              onPress={handleAvatarTap}
+              onEditPress={() => setAvatarSheetOpen(true)}
             />
           </View>
 
@@ -260,6 +275,13 @@ export default function Profile() {
         confirmLabel="Logout"
         confirmVariant="destructive"
         onConfirm={handleLogout}
+      />
+      <ProfilePhotoViewer
+        visible={photoViewerOpen}
+        uri={avatarUrl}
+        onClose={() => setPhotoViewerOpen(false)}
+        onEdit={() => setAvatarSheetOpen(true)}
+        onRemove={removeAvatar}
       />
       <ImageCaptureModal
         visible={avatarSheetOpen}
