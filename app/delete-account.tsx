@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, ImageBackground, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -24,15 +24,24 @@ export default function DeleteAccount() {
     setConfirmOpen(false);
     setDeleting(true);
     try {
-      // Call backend to fully delete auth user (admin API)
+      // Backend uses the service role to call supabase.auth.admin.deleteUser().
+      // This deletes auth.users → cascades to public.profiles → cascades to all
+      // child tables (devices, guardians, aqi_readings, sos_alerts, user_push_tokens)
+      // in one Postgres transaction. Verified via Supabase MCP that all FKs
+      // have ON DELETE CASCADE.
       const res = await apiFetch('/api/v1/account', { method: 'DELETE' });
       if (!res.success) {
-        // Fallback: at least delete profile data client-side
-        await supabase.from('profiles').delete().eq('id', user.id);
+        Toast.show({
+          type: 'error',
+          text1: 'Failed to delete account',
+          text2: res.error?.message || 'Please try again',
+        });
+        return;
       }
+      // Account is fully gone server-side. Now clear local session state and
+      // navigate out. Reset the store synchronously so the auth screen can
+      // mount with session=null without racing onAuthStateChange.
       await supabase.auth.signOut();
-      // Reset the auth store synchronously so the next screen mounts with
-      // session=null and the auth-only navigator can take over.
       useAuthStore.getState().reset();
       Toast.show({ type: 'success', text1: 'Account deleted' });
       router.replace('/(auth)/onboarding');
@@ -45,14 +54,19 @@ export default function DeleteAccount() {
 
   return (
     <View className="flex-1 bg-surface">
-      {/* Hero gradient */}
-      <View className="h-[297px] w-full absolute top-0">
-        <LinearGradient
-          colors={['rgba(0,0,0,0.5)', '#000000']}
-          locations={[0, 1]}
-          className="absolute inset-0"
-        />
-      </View>
+      {/* Background image + same darkening gradient used on guardians/profile.
+          pointerEvents:none on both layers so the bg never intercepts touches. */}
+      <ImageBackground
+        source={require('@/assets/images/others-bg.png')}
+        resizeMode="cover"
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+        imageStyle={bgStyles.image}
+      />
+      <LinearGradient
+        colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.7)']}
+        locations={[0, 0.5, 1]}
+        style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}
+      />
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
         <View className="flex-1 px-[24px]">
@@ -107,3 +121,9 @@ export default function DeleteAccount() {
     </View>
   );
 }
+
+// Critical for Android: ImageBackground's inner <Image> needs explicit
+// width/height in `imageStyle`, otherwise it measures to 0×0 and renders nothing.
+const bgStyles = StyleSheet.create({
+  image: { width: '100%', height: '100%' },
+});

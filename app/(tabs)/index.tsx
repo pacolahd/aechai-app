@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,6 +17,7 @@ import { useDeviceData } from '@/hooks/useDeviceData';
 import { useSos } from '@/hooks/useSos';
 import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
 import { BluetoothDetailSheet } from '@/components/bluetooth/BluetoothDetailSheet';
+import { HoldButton } from '@/components/dashboard/HoldButton';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -141,6 +142,17 @@ export default function Dashboard() {
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
 
   const aqiColor = AQI_COLORS[aqiLevel] ?? AQI_COLORS.good;
+
+  const handleTriggerSos = useCallback(
+    () =>
+      triggerSos({
+        lat: 6.5244,
+        lng: -1.5,
+        address: 'Current location',
+        pm25: pm25 ?? undefined,
+      }),
+    [triggerSos, pm25],
+  );
 
   // Fetch the user's current location once on mount. Uses last-known position
   // (cached, ~instant) so the dashboard isn't slowed down by a fresh GPS fix.
@@ -325,40 +337,40 @@ export default function Dashboard() {
         </ScrollView>
 
         {/* SOS / I'm fine Button — anchored at the bottom of the screen above the
-            tab bar. Same position regardless of connected state. */}
+            tab bar. Same position regardless of connected state.
+            Both states are hold-to-confirm with a circular progress ring:
+              - SOS: 1.5s hold (prevent accidental panic-fires)
+              - I'm fine: 5s hold (deliberate dismissal of an active emergency) */}
         <View
           className="absolute left-0 right-0 items-center gap-[6px]"
           style={{ bottom: 100 }}
           pointerEvents="box-none"
         >
           {sosActive ? (
-            <Pressable
-              onLongPress={resolveAlert}
-              delayLongPress={1500}
+            <HoldButton
+              label="I'm fine"
+              duration={2500}
               disabled={sosLoading}
-              className="size-[140px] rounded-full items-center justify-center overflow-hidden"
-              style={{ backgroundColor: '#66C61C', borderWidth: 6, borderColor: '#9CF755', opacity: sosLoading ? 0.6 : 1 }}
-            >
-              <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
-                I'm fine
-              </Text>
-            </Pressable>
+              fillColor="#66C61C"
+              trackColor="rgba(156, 247, 85, 0.35)"
+              progressColor="#9CF755"
+              onComplete={resolveAlert}
+            />
           ) : (
-            <Pressable
-              onPress={() => triggerSos({ lat: 6.5244, lng: -1.5, address: 'Current location', pm25: pm25 ?? undefined })}
+            <HoldButton
+              label="SOS"
+              duration={1000}
               disabled={sosLoading}
-              className="size-[140px] rounded-full items-center justify-center overflow-hidden"
-              style={{ backgroundColor: 'red', borderWidth: 6, borderColor: '#FF3434', opacity: sosLoading ? 0.6 : 1 }}
-            >
-              <Text className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center">
-                SOS
-              </Text>
-            </Pressable>
+              fillColor="#FF0000"
+              trackColor="rgba(255, 52, 52, 0.35)"
+              progressColor="#FF3434"
+              onComplete={handleTriggerSos}
+            />
           )}
-          <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[211px]">
+          <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[240px]">
             {sosActive
-              ? 'Tap and hold to confirm you are feeling fine'
-              : 'Tap to send emergency alert with your location to all guardians'}
+              ? 'Press and hold to confirm you are feeling fine'
+              : 'Press and hold to send an emergency alert with your location to all guardians'}
           </Text>
         </View>
       </SafeAreaView>

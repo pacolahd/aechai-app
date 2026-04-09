@@ -12,11 +12,16 @@ export async function apiFetch<T = unknown>(
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token;
 
+  // Only set Content-Type when there's actually a body to send. Setting it on
+  // empty DELETE/GET requests trips Fastify's "Body cannot be empty when
+  // content-type is set to 'application/json'" 400 error.
+  const hasBody = options.body != null;
+
   try {
     const res = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers: {
-        'Content-Type': 'application/json',
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
