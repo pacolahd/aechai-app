@@ -285,7 +285,18 @@ export default function Profile() {
       />
       <ImageCaptureModal
         visible={avatarSheetOpen}
-        onClose={() => setAvatarSheetOpen(false)}
+        onClose={() => {
+          // Close BOTH this modal and the viewer underneath. The viewer
+          // stays mounted while the capture is active (so there's no
+          // flash of the settings page between them); when the capture
+          // is dismissed, we tear down both layers so the user lands
+          // back on the settings page, not back at the viewer.
+          // setPhotoViewerOpen(false) is a no-op when the viewer wasn't
+          // the entry point (e.g. user with no avatar tapping the badge
+          // directly), so it's safe to always call.
+          setAvatarSheetOpen(false);
+          setPhotoViewerOpen(false);
+        }}
         onResult={uploadAvatar}
         onRemove={avatarUrl ? removeAvatar : undefined}
         hasCurrentImage={!!avatarUrl}

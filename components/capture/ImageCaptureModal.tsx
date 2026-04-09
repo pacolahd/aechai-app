@@ -114,14 +114,23 @@ export function ImageCaptureModal({
   const [isCameraReady, setIsCameraReady] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isRotating, setIsRotating] = useState(false);
+  // Forced-remount key for the CameraView. Incremented whenever we need
+  // React to throw away the existing camera instance and mount a fresh
+  // one — see handleFlipCamera for the bug we're working around.
+  const [cameraKey, setCameraKey] = useState(0);
 
   // Reset transient state every time the modal opens, so a previous capture
-  // doesn't bleed into the next session.
+  // doesn't bleed into the next session. We also bump the camera key here
+  // so the modal re-presenting always gets a freshly initialized camera —
+  // expo-camera on the new RN architecture has a known issue where the
+  // CameraView instance can be reused across mounts in a way that leaves
+  // it stuck in an uninitialized state, with `onCameraReady` never firing.
   useEffect(() => {
     if (visible) {
       setCapturedUri(null);
       setOriginalUri(null);
       setIsCameraReady(false);
+      setCameraKey((k) => k + 1);
     }
   }, [visible]);
 
@@ -176,8 +185,29 @@ export function ImageCaptureModal({
   };
 
   const handleFlipCamera = () => {
-    setIsCameraReady(false); // re-fires onCameraReady after the swap
+    // Force a full remount of the CameraView by changing its `key` prop.
+    //
+    // The naive approach (just toggling `facing`) hits a known bug in
+    // expo-camera 17.x on React Native's new architecture: changing the
+    // `facing` prop in place doesn't trigger a fresh init of the
+    // underlying AVCaptureSession, so `onCameraReady` is NEVER called
+    // again after the first mount. With our capture button gated on
+    // `isCameraReady`, this leaves the spinner spinning forever and the
+    // shutter unresponsive — exactly the symptom you reported.
+    //
+    // The documented workaround (expo/expo#31597 and others) is to
+    // remount the CameraView entirely. Bumping a key prop on the
+    // CameraView causes React to unmount the old instance and mount a
+    // fresh one, which goes through the full init cycle and fires
+    // onCameraReady normally.
+    //
+    // Closet Heritage uses the same setIsCameraReady(false) +
+    // setCameraFacing pattern WITHOUT the key bump and likely has the
+    // same latent bug — they just rarely flip the camera (avatars are
+    // typically captured front-facing) so it goes unnoticed.
+    setIsCameraReady(false);
     setCameraFacing((c) => (c === 'front' ? 'back' : 'front'));
+    setCameraKey((k) => k + 1);
   };
 
   const handleToggleFlash = () => {
@@ -318,6 +348,14 @@ export function ImageCaptureModal({
           // ───────────────────── CAMERA MODE ─────────────────────
           <>
             <CameraView
+              // The `key` prop is what makes the flip-camera fix work.
+              // Bumping the key in handleFlipCamera (and on every modal
+              // (re)open via the visible-effect) forces React to throw
+              // away the old CameraView instance and mount a brand new
+              // one — which is the only way to reliably re-trigger
+              // `onCameraReady` on expo-camera 17 + new RN architecture.
+              // See handleFlipCamera for the full bug + workaround context.
+              key={cameraKey}
               ref={cameraRef}
               style={{ flex: 1 }}
               facing={cameraFacing}

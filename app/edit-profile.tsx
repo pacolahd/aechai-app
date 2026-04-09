@@ -165,7 +165,14 @@ export default function EditProfile() {
       />
       <ImageCaptureModal
         visible={avatarSheetOpen}
-        onClose={() => setAvatarSheetOpen(false)}
+        onClose={() => {
+          // See profile.tsx for the rationale: tear down both the
+          // capture modal and the viewer when the capture closes, so
+          // the user lands back on the edit-profile screen rather than
+          // bouncing through the viewer with stale state.
+          setAvatarSheetOpen(false);
+          setPhotoViewerOpen(false);
+        }}
         onResult={uploadAvatar}
         onRemove={avatarUrl ? removeAvatar : undefined}
         hasCurrentImage={!!avatarUrl}

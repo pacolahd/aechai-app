@@ -1,5 +1,21 @@
-import { Modal, View, Text, Pressable, Image, Alert } from 'react-native';
+import { useEffect } from 'react';
+import {
+  View,
+  Text,
+  Pressable,
+  Image,
+  Alert,
+  StyleSheet,
+  StatusBar,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { X, Pencil, Trash2 } from 'lucide-react-native';
 
 interface Props {
@@ -9,39 +25,55 @@ interface Props {
   onClose: () => void;
   /**
    * Fired when the user taps the Edit pill in the top-right. The caller
-   * should open the photo capture flow. The viewer dismisses itself first
-   * so the capture screen isn't stacked on top.
+   * should open the photo capture flow. The viewer is intentionally NOT
+   * dismissed here — it stays mounted underneath while the capture
+   * modal slides up over it. The parent dismisses both layers when the
+   * capture closes.
    */
   onEdit: () => void;
   /**
    * Optional remove action. When provided, a small "Remove" pill is shown
    * at the bottom of the viewer. Closet Heritage's reference design has
-   * no remove affordance at all, so this is opt-in for screens where the
-   * user should be able to clear the photo entirely.
+   * no remove affordance at all, so this is opt-in.
    */
   onRemove?: () => void;
 }
 
+const FADE_DURATION = 200;
+// Vertical clearance for the floating tab bar pill in (tabs)/_layout.
+// Pill is anchored at bottom: 27 with internal height ~54 (10 + 34 + 10),
+// so its top edge sits at ~81px from the screen bottom. We add 19px of
+// breathing room on top so the Remove pill doesn't visually crowd it.
+const TAB_BAR_CLEARANCE = 100;
+
 /**
- * Profile photo viewer modeled on Closet Heritage's `AvatarViewer`
- * (`closet-heritage-app/components/AvatarViewer.tsx`):
+ * Profile photo viewer modeled on Closet Heritage's `AvatarViewer`, with
+ * one critical architectural difference: this is NOT a React Native
+ * `Modal`, just an absolutely-positioned full-screen View animated with
+ * Reanimated.
  *
- *   - **Fade-in modal** with a translucent dark overlay (rgba 0,0,0,0.9)
- *     instead of an opaque black background, so the surrounding UI dims
- *     softly rather than being cut to a hard edge.
- *   - **Header**: X (left) — "Avatar" title (center) — Edit pill (right).
- *     The Edit pill uses a pencil icon + "Edit" text label inside a
- *     frosted-glass background, which reads more clearly as "tap to
- *     change" than a bare camera icon.
- *   - **Image** fills the body, `resizeMode="contain"` so the whole
- *     photo is visible regardless of aspect ratio. The image itself is
- *     wrapped in a `Pressable` that calls `onClose` — tapping anywhere
- *     on the image dismisses the viewer (in addition to the X button).
+ * Why no Modal: React Native's `Modal` component cannot be nested on
+ * iOS. Calling `.present()` on a second Modal while another is already
+ * showing causes iOS to silently reject it AND leave an invisible
+ * layer blocking touches until the app is restarted (RN issues #36226
+ * and #50152). Our `ImageCaptureModal` is a Modal, and previous
+ * iterations of this component were also a Modal — opening one from the
+ * other was the actual reason the Edit button "did nothing" and
+ * subsequent badge taps were also broken.
  *
- * Tap-to-view rationale: opening the camera on every avatar tap is a
- * mis-affordance — most of the time the user just wants to see what
- * they have, confirm it, or remove it. The Edit pill is the explicit
- * "I want to change this" entry point.
+ * Closet Heritage doesn't hit this because their capture screen is a
+ * `router.push` to a separate route (no nested modal). We can't easily
+ * do that here without refactoring the result-passing flow, so the
+ * cleaner fix is to keep ImageCaptureModal as a Modal and turn the
+ * viewer into a regular View overlay. The View renders ABOVE the
+ * screen content via absolute positioning + a high zIndex, so it
+ * visually behaves like a modal but doesn't conflict with the real
+ * Modal that the capture flow uses.
+ *
+ * UI mirrors Closet Heritage's `AvatarViewer`:
+ *   - Header: X (left), "Avatar" title (center), Edit pill (right)
+ *   - Body: full-bleed photo, tap-anywhere-to-close
+ *   - Optional bottom Remove pill (CH doesn't have one)
  */
 export function ProfilePhotoViewer({
   visible,
@@ -51,13 +83,34 @@ export function ProfilePhotoViewer({
   onRemove,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const opacity = useSharedValue(0);
+
+  // Drive the fade-in / fade-out via Reanimated. We deliberately don't
+  // unmount the View on `!visible` immediately — the fade-out animation
+  // needs the component to stay rendered for the duration of the timing.
+  useEffect(() => {
+    cancelAnimation(opacity);
+    opacity.value = withTiming(visible ? 1 : 0, {
+      duration: FADE_DURATION,
+      easing: Easing.out(Easing.ease),
+    });
+  }, [visible, opacity]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
+  // When fully hidden AND the parent says we shouldn't be visible,
+  // skip rendering entirely so we don't sit in the tree blocking
+  // touches with `pointerEvents="none"` (Reanimated styles are applied
+  // on the UI thread but the JSX still mounts).
+  if (!visible) return null;
 
   const handleEdit = () => {
-    // Close the viewer first so the capture modal isn't stacked on top
-    // of it. The two are full-screen modals; stacking them produces a
-    // brief flicker on iOS as the system animates one out and the
-    // other in simultaneously.
-    onClose();
+    // Do NOT call onClose() here. The viewer stays mounted underneath
+    // while the capture modal opens on top. See the file-level comment
+    // for why this matters (avoiding the inter-modal flash + the
+    // nested-modal iOS bug).
     onEdit();
   };
 
@@ -80,77 +133,106 @@ export function ProfilePhotoViewer({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+    <Animated.View
+      // zIndex must be high enough to render above the screen content
+      // but BELOW any RN Modal that opens on top (RN Modals are native
+      // and always sit above JS-rendered Views regardless of zIndex —
+      // which is exactly the property we're relying on for the capture
+      // flow to overlay this viewer cleanly).
+      style={[
+        StyleSheet.absoluteFillObject,
+        { backgroundColor: 'rgba(0,0,0,0.92)', zIndex: 9999 },
+        animatedStyle,
+      ]}
     >
-      <View className="flex-1" style={{ backgroundColor: 'rgba(0,0,0,0.9)' }}>
-        {/* Header — X (left), title (center), Edit pill (right) */}
-        <View
-          className="flex-row items-center justify-between px-[16px]"
-          style={{ paddingTop: insets.top + 8 }}
+      <StatusBar barStyle="light-content" />
+
+      {/* Header — X (left), title (center), Edit pill (right) */}
+      <View
+        className="flex-row items-center justify-between px-[16px]"
+        style={{ paddingTop: insets.top + 8 }}
+      >
+        <Pressable
+          onPress={onClose}
+          className="size-[40px] rounded-full items-center justify-center"
+          style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}
         >
-          <Pressable
-            onPress={onClose}
-            className="size-[40px] rounded-full items-center justify-center"
-            style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}
-          >
-            <X size={22} color="#fff" />
-          </Pressable>
+          <X size={22} color="#fff" />
+        </Pressable>
 
-          <Text className="font-inter-medium text-[16px] tracking-[-0.16px] text-white">
-            Avatar
+        <Text className="font-inter-medium text-[16px] tracking-[-0.16px] text-white">
+          Avatar
+        </Text>
+
+        <Pressable
+          onPress={handleEdit}
+          className="flex-row items-center gap-[6px] px-[12px] py-[8px] rounded-full"
+          style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}
+        >
+          <Pencil size={14} color="#fff" />
+          <Text className="font-inter-medium text-[13px] tracking-[-0.14px] text-white">
+            Edit
           </Text>
+        </Pressable>
+      </View>
 
+      {/* Body — full-bleed image. Tap anywhere to close.
+          - paddingTop creates breathing room below the X / "Avatar" / Edit
+            header so the photo doesn't visually crash into it.
+          - paddingBottom = tab-bar clearance + extra so the photo also
+            sits above the Remove pill (which is absolutely positioned at
+            bottom: TAB_BAR_CLEARANCE). The extra ~64 means the pill has
+            room to breathe and the photo stays centered between header
+            and pill. */}
+      <Pressable
+        className="flex-1"
+        onPress={onClose}
+        style={{ paddingTop: 32, paddingBottom: TAB_BAR_CLEARANCE + 64 }}
+      >
+        {uri ? (
+          <Image
+            source={{ uri }}
+            style={{ flex: 1 }}
+            resizeMode="contain"
+          />
+        ) : null}
+      </Pressable>
+
+      {/* Optional remove pill — absolutely positioned above the floating
+          tab bar so it never gets covered. The viewer is rendered as a
+          screen-level View overlay (NOT a Modal — see file-level comment
+          for the iOS nested-modal bug we're avoiding), which means the
+          floating tab bar in (tabs)/_layout still paints on top of our
+          dark overlay. We position the Remove pill above the tab bar's
+          top edge (~81px from screen bottom: 27px tab-bar bottom + 54px
+          tab-bar height) plus a 16px breathing margin, so the pill sits
+          comfortably clear of it. */}
+      {onRemove ? (
+        <View
+          className="absolute left-0 right-0 items-center"
+          style={{ bottom: TAB_BAR_CLEARANCE }}
+          pointerEvents="box-none"
+        >
+          {/* Same styling as the "Remove current photo" pill inside
+              ImageCaptureModal — translucent dark fill with a hairline
+              white border and red icon/text. Keeps the destructive
+              affordance recognizable across both contexts. */}
           <Pressable
-            onPress={handleEdit}
-            className="flex-row items-center gap-[6px] px-[12px] py-[8px] rounded-full"
-            style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}
+            onPress={handleRemove}
+            className="flex-row items-center gap-[6px] px-[14px] py-[8px] rounded-full"
+            style={{
+              backgroundColor: 'rgba(0,0,0,0.6)',
+              borderWidth: 0.5,
+              borderColor: 'rgba(255,255,255,0.2)',
+            }}
           >
-            <Pencil size={14} color="#fff" />
-            <Text className="font-inter-medium text-[13px] tracking-[-0.14px] text-white">
-              Edit
+            <Trash2 size={14} color="#F04438" />
+            <Text className="font-inter-medium text-[13px] tracking-[-0.16px] text-btn-destructive">
+              Remove current photo
             </Text>
           </Pressable>
         </View>
-
-        {/* Body — full-bleed image. Tap anywhere to close. */}
-        <Pressable className="flex-1" onPress={onClose}>
-          {uri ? (
-            <Image
-              source={{ uri }}
-              style={{ flex: 1 }}
-              resizeMode="contain"
-            />
-          ) : null}
-        </Pressable>
-
-        {/* Optional remove pill — only when onRemove is provided.
-            Small, unobtrusive, sits in the safe-area gap that CH leaves
-            empty. The destructive Alert confirmation is the actual
-            safeguard against accidental removal. */}
-        {onRemove ? (
-          <View
-            className="items-center"
-            style={{ paddingBottom: insets.bottom + 16 }}
-          >
-            <Pressable
-              onPress={handleRemove}
-              className="flex-row items-center gap-[6px] px-[14px] py-[8px] rounded-full"
-              style={{ backgroundColor: 'rgba(240, 68, 56, 0.15)' }}
-            >
-              <Trash2 size={14} color="#F04438" />
-              <Text className="font-inter-medium text-[13px] tracking-[-0.14px] text-btn-destructive">
-                Remove photo
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={{ height: insets.bottom + 16 }} />
-        )}
-      </View>
-    </Modal>
+      ) : null}
+    </Animated.View>
   );
 }
