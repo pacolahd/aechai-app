@@ -10,7 +10,6 @@ import {
   cancelReconnect,
   sendCommand,
 } from '@/lib/bluetooth';
-import { BLE_COMMANDS } from '@/constants/ble';
 import Toast from 'react-native-toast-message';
 
 export function useBluetooth() {
@@ -50,22 +49,11 @@ export function useBluetooth() {
     return disconnectDevice();
   }, []);
 
-  const sendMistCommand = useCallback(async (size: 'S' | 'M' | 'L') => {
-    const cmd = size === 'S' ? BLE_COMMANDS.MIST_SMALL
-      : size === 'M' ? BLE_COMMANDS.MIST_MEDIUM
-      : BLE_COMMANDS.MIST_LARGE;
-    return sendCommand(cmd);
-  }, []);
-
-  const sendSprayModeCommand = useCallback(async (mode: 'auto' | 'turbo' | 'eco' | 'pulse') => {
-    const cmds: Record<string, string> = {
-      auto: BLE_COMMANDS.AUTO_ON,
-      turbo: BLE_COMMANDS.MODE_TURBO,
-      eco: BLE_COMMANDS.MODE_ECO,
-      pulse: BLE_COMMANDS.MODE_PULSE,
-    };
-    return sendCommand(cmds[mode]);
-  }, []);
+  // Spray-mode and mist-size command wrappers were removed because the
+  // current firmware has no write characteristic. The underlying
+  // sendCommand() in lib/bluetooth.ts is kept (and short-circuits to a
+  // "Not supported" toast) so future command UIs only need to add a
+  // single thin wrapper here.
 
   return {
     adapterState,
@@ -82,7 +70,5 @@ export function useBluetooth() {
     connect,
     disconnect,
     cancelReconnect,
-    sendMistCommand,
-    sendSprayModeCommand,
   };
 }

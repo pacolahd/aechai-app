@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { View, Text, Pressable, ActivityIndicator } from 'react-native';
-import { RefreshCw } from 'lucide-react-native';
+import { RefreshCw, KeyRound } from 'lucide-react-native';
 
 import { AppBottomSheet } from '@/components/ui/AppBottomSheet';
 import { DeviceScanner } from './DeviceScanner';
 import { useBluetooth } from '@/hooks/useBluetooth';
+import { BLE_PAIRING_PASSKEY } from '@/constants/ble';
 
 interface DeviceScannerSheetProps {
   isOpen: boolean;
@@ -83,6 +84,29 @@ export function DeviceScannerSheet({ isOpen, onClose }: DeviceScannerSheetProps)
     >
       <View style={{ height: 320 }}>
         <DeviceScanner onDeviceConnected={onClose} hideStatusToggle />
+      </View>
+
+      {/* Pairing passkey hint. The firmware bonds with MITM and a fixed
+          6-digit passkey set in code (BLE_PAIRING_PASSKEY). When the user
+          taps Connect, iOS / Android shows a NATIVE pairing dialog asking
+          for the passkey — we don't drive pairing programmatically because
+          react-native-ble-plx intentionally hands that off to the OS. We
+          surface the passkey here so users know what to type if/when the
+          system prompt appears. The hint stays visible during scanning,
+          connecting, and after; it's a low-stakes always-on reminder. */}
+      <View
+        className="flex-row items-center gap-[8px] mt-[12px] px-[12px] py-[10px] rounded-[12px]"
+        style={{
+          backgroundColor: 'rgba(199, 206, 161, 0.10)',
+          borderWidth: 0.5,
+          borderColor: 'rgba(199, 206, 161, 0.4)',
+        }}
+      >
+        <KeyRound size={14} color="#C7CEA1" />
+        <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted flex-1">
+          If your phone asks for a pairing code, enter{' '}
+          <Text className="font-inter-semibold text-foreground">{BLE_PAIRING_PASSKEY}</Text>
+        </Text>
       </View>
     </AppBottomSheet>
   );

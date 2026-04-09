@@ -9,8 +9,6 @@ import {
   MapPin,
   RefreshCw,
   Bluetooth,
-  Battery,
-  Droplets,
   Wind,
   AlertTriangle,
 } from 'lucide-react-native';
@@ -19,6 +17,7 @@ import { useBluetooth } from '@/hooks/useBluetooth';
 import { useDeviceData } from '@/hooks/useDeviceData';
 import { useSos } from '@/hooks/useSos';
 import { useSosReadiness } from '@/hooks/useSosReadiness';
+import { useAqiPersistence } from '@/hooks/useAqiPersistence';
 import { getCurrentSosLocation } from '@/lib/location';
 import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
 import { BluetoothDetailSheet } from '@/components/bluetooth/BluetoothDetailSheet';
@@ -153,10 +152,15 @@ function NoDeviceEmptyState({
 export default function Dashboard() {
   const router = useRouter();
   const { isConnected, status } = useBluetooth();
-  const { pm25, aqiLevel, aqiDescription, mistPercentage, hasData, lastUpdated } = useDeviceData();
+  const { pm25, pm10, aqiLevel, pm10Level, aqiDescription, hasData, lastUpdated } = useDeviceData();
   const { dayName, monthDay } = useCurrentDate();
   const { triggerSos, resolveAlert, isActive: sosActive, loading: sosLoading } = useSos();
   const sosReadiness = useSosReadiness();
+  // Periodically persist live PM2.5 readings to Supabase aqi_readings.
+  // Cadence + rationale lives in the hook itself. Mounted here so it
+  // runs as long as the home tab is alive — i.e. for the entire time
+  // the user is in the app's foreground main flow.
+  useAqiPersistence();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
@@ -328,23 +332,22 @@ export default function Dashboard() {
           </View>
 
           {isConnected ? (
-            // ─── Connected: AQI + device status ─────────────────────
+            // ─── Connected: PM2.5 (primary) + PM10 (secondary) + connection ──
             <View className="items-center gap-[24px] mt-[16px]">
-              {/* AQI Card */}
+              {/* PM2.5 — primary big-number card */}
               <View className="items-center gap-[6px]">
                 <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright text-center">
-                  Air Quality Index
+                  PM 2.5
                 </Text>
                 <View className="items-center gap-[4px]">
-                  {/* Big number */}
-                  <View className="flex-row items-baseline">
-                    <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
-                      {hasData ? pm25 : '—'}
-                    </Text>
-                    <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground-muted">
-                      µg/m³
-                    </Text>
-                  </View>
+                  {/* Big number — displayed as-is from the firmware (which
+                      pre-scales raw SPS30 µg/m³ by 1/2500 for compact OLED
+                      display). No unit label below the number because the
+                      scaled value isn't in µg/m³ — the AQI badge is the
+                      meaningful interpretation. */}
+                  <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
+                    {hasData && pm25 != null ? pm25.toFixed(3) : '—'}
+                  </Text>
 
                   {/* Level badge */}
                   <View
@@ -370,7 +373,12 @@ export default function Dashboard() {
                 </View>
               </View>
 
-              {/* Device Status */}
+              {/* Device Status — connection + PM10 secondary stat.
+                  Battery and Spray Level rows have been removed because
+                  the firmware doesn't broadcast those fields and showing
+                  hardcoded values in a safety app is misleading. They'll
+                  come back automatically once the firmware exposes them
+                  and we add them to the parser + device store. */}
               <View className="w-full gap-[16px]">
                 <Text className="font-inter-semibold text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright">
                   Device Status
@@ -384,20 +392,18 @@ export default function Dashboard() {
                     valueColor={status === 'reconnecting' ? '#F6BC2F' : '#C7CEA1'}
                   />
                   <StatusBar
-                    icon={Battery}
-                    label="Battery"
-                    value="78%"
-                    valueColor="#C7CEA1"
-                    percentage={78}
-                    barColor="#C7CEA1"
-                  />
-                  <StatusBar
-                    icon={Droplets}
-                    label="Spray Level"
-                    value={mistPercentage != null ? `${mistPercentage}%` : '—'}
-                    valueColor="#F6BC2F"
-                    percentage={mistPercentage ?? undefined}
-                    barColor="#B97502"
+                    icon={Wind}
+                    label="PM 10"
+                    value={pm10 != null ? pm10.toFixed(3) : '—'}
+                    valueColor={
+                      pm10Level === 'good'
+                        ? '#22C55E'
+                        : pm10Level === 'moderate'
+                          ? '#F6BC2F'
+                          : pm10Level === 'unhealthy'
+                            ? '#F04438'
+                            : '#DC2626'
+                    }
                   />
                 </View>
               </View>

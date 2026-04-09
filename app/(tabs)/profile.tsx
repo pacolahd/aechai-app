@@ -7,40 +7,30 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
   Bluetooth,
   Clock,
-  SprayCan,
   LogOut,
   Trash2,
   ChevronRight,
-  ChevronDown,
 } from 'lucide-react-native';
 
 import { useBluetooth } from '@/hooks/useBluetooth';
-import { useDeviceData } from '@/hooks/useDeviceData';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserAvatar } from '@/hooks/useUserAvatar';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
-import { SprayModeSheet } from '@/components/profile/SprayModeSheet';
 import { ConfirmModal } from '@/components/profile/ConfirmModal';
 import { ProfilePhotoViewer } from '@/components/profile/ProfilePhotoViewer';
 import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
 import { Avatar } from '@/components/ui/Avatar';
 import { ImageCaptureModal } from '@/components/capture/ImageCaptureModal';
 
-const SPRAY_LABELS: Record<string, string> = {
-  auto: 'Auto', turbo: 'Turbo', eco: 'Eco', pulse: 'Pulse',
-};
-
 export default function Profile() {
   const router = useRouter();
   const { isConnected, disconnect } = useBluetooth();
-  const { sprayMode } = useDeviceData();
   const { signOut } = useAuth();
   const user = useAuthStore((s) => s.user);
 
   const [profileName, setProfileName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [spraySheetOpen, setSpraySheetOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -207,29 +197,11 @@ export default function Profile() {
               </View>
             </Pressable>
 
-            {/* Spray mode row */}
-            <Pressable
-              onPress={() => setSpraySheetOpen(true)}
-              className="rounded-[16px] p-[16px] overflow-hidden"
-              style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'white' }}
-            >
-              <View className="flex-row items-center justify-between">
-                <View className="flex-row items-start gap-[8px]">
-                  <View className="bg-surface-darker rounded-[6px] p-[4px]">
-                    <SprayCan size={16} color="#FDFDFD" />
-                  </View>
-                  <View className="gap-[4px]">
-                    <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
-                      Spray mode
-                    </Text>
-                    <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-white">
-                      {SPRAY_LABELS[sprayMode] ?? sprayMode}
-                    </Text>
-                  </View>
-                </View>
-                <ChevronDown size={16} color="#A4A7AE" />
-              </View>
-            </Pressable>
+            {/* Spray mode row removed — current device firmware has no
+                writable BLE characteristic, so spray-mode commands cannot
+                be sent. Re-enable this row when the firmware adds a
+                command write characteristic and we set BLE_COMMAND_CHAR_UUID
+                in constants/ble.ts. */}
           </View>
 
           {/* Logout + Delete section */}
@@ -264,7 +236,6 @@ export default function Profile() {
       </SafeAreaView>
 
       {/* Modals + sheets */}
-      <SprayModeSheet isOpen={spraySheetOpen} onClose={() => setSpraySheetOpen(false)} />
       <DeviceScannerSheet isOpen={scannerOpen} onClose={() => setScannerOpen(false)} />
       <ConfirmModal
         isOpen={logoutModalOpen}

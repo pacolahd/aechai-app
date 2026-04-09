@@ -13,6 +13,12 @@ import {
   BLE_MAX_RECONNECT_ATTEMPTS,
   BLE_RECONNECT_BACKOFF_MS,
 } from '@/constants/ble';
+
+// Matches the firmware's notify payload exactly:
+//   "PM25:0.123,PM10:0.456"
+// Tolerates extra whitespace and trailing newline. Captures groups for
+// PM2.5 and PM10 as decimal numbers (signed/unsigned, integer or decimal).
+const SENSOR_PAYLOAD_RE = /PM25:\s*(-?\d+(?:\.\d+)?)\s*,\s*PM10:\s*(-?\d+(?:\.\d+)?)/i;
 import { useBluetoothStore } from '@/stores/bluetooth.store';
 import { useDeviceStore } from '@/stores/device.store';
 
@@ -228,21 +234,36 @@ function subscribeToSensor(device: Device) {
       if (error) return;
       if (!characteristic?.value) return;
 
+      // The firmware notifies a UTF-8 string of the form:
+      //   "PM25:0.123,PM10:0.456"
+      // (NOT JSON — earlier iterations of this app expected JSON because
+      // the prototype documented it that way. The actual ESP32 firmware
+      // builds the payload via snprintf so we parse with a regex.)
+      //
+      // Values are pre-scaled by the firmware (raw SPS30 µg/m³ divided
+      // by FIRMWARE_PM_DISPLAY_SCALE = 2500) for compact OLED display.
+      // We DO NOT undo that scaling on receipt — the dashboard displays
+      // the same numbers the OLED does so the two stay consistent.
+      // The AQI classifier in stores/device.store.ts compensates by
+      // dividing its standard µg/m³ thresholds by the same factor.
       try {
         const decoded = Buffer.from(characteristic.value, 'base64').toString('utf-8');
-        const data = JSON.parse(decoded);
-
-        if (typeof data.pm25 === 'number') {
-          useDeviceStore.getState().setPm25(data.pm25);
+        const match = decoded.match(SENSOR_PAYLOAD_RE);
+        if (!match) {
+          // Unrecognized payload — log and skip. Don't crash; the
+          // device might be in a startup/calibration phase.
+          return;
         }
-        if (typeof data.mist_remaining_ml === 'number') {
-          useDeviceStore.getState().setMistRemaining(data.mist_remaining_ml);
+        const pm25 = parseFloat(match[1]);
+        const pm10 = parseFloat(match[2]);
+        if (Number.isFinite(pm25)) {
+          useDeviceStore.getState().setPm25(pm25);
         }
-        if (typeof data.auto_mode === 'boolean') {
-          useDeviceStore.getState().setAutoMode(data.auto_mode);
+        if (Number.isFinite(pm10)) {
+          useDeviceStore.getState().setPm10(pm10);
         }
       } catch {
-        // Invalid payload — skip
+        // Base64 decode failure or other unexpected error — skip silently.
       }
     },
   );
@@ -334,6 +355,22 @@ export async function sendCommand(command: string): Promise<boolean> {
   const { device, status } = useBluetoothStore.getState();
 
   if (!device || status !== 'connected') return false;
+
+  // The current firmware exposes only ONE characteristic (READ + NOTIFY,
+  // no WRITE). When BLE_COMMAND_CHAR_UUID is null, command writes are
+  // not supported by the connected device. We surface this as a toast
+  // rather than a silent failure so callers (spray mode sheet, etc.)
+  // know nothing happened. Once the firmware adds a write characteristic,
+  // populate BLE_COMMAND_CHAR_UUID in constants/ble.ts and this branch
+  // becomes a no-op.
+  if (!BLE_COMMAND_CHAR_UUID) {
+    Toast.show({
+      type: 'info',
+      text1: 'Not supported',
+      text2: 'This device firmware doesn\'t accept commands yet.',
+    });
+    return false;
+  }
 
   try {
     const encoded = Buffer.from(command, 'utf-8').toString('base64');
