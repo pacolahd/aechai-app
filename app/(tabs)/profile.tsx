@@ -224,7 +224,7 @@ export default function Profile() {
               className="flex-row items-center justify-between"
             >
               <View className="flex-row items-center gap-[8px]">
-                <Trash2 size={16} color="#FDFDFD" />
+                <Trash2 size={16} color="#F04438" />
                 <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-white">
                   Delete account
                 </Text>

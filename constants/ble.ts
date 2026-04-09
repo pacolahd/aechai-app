@@ -4,7 +4,7 @@ export const BLE_SENSOR_CHAR_UUID = '12345678-1234-1234-1234-1234567890ac';
 export const BLE_COMMAND_CHAR_UUID = '12345678-1234-1234-1234-1234567890ad';
 
 // Device name prefixes to filter during scan
-export const BLE_DEVICE_NAME_PREFIXES = ['AQM', 'APM', 'Nim'];
+export const BLE_DEVICE_NAME_PREFIXES = ['AQM', 'APM', 'Nim', 'AeChai'];
 
 // Timeouts
 export const BLE_SCAN_TIMEOUT_MS = 15_000;
