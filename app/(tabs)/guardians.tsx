@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, Image, ImageBackground, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Plus, ChevronRight } from 'lucide-react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -73,12 +74,29 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
 
 export default function Guardians() {
   const { guardians, isLoading } = useGuardians();
+  const router = useRouter();
+  // `openAdd` query param: when set to "1", we auto-open the add sheet on
+  // mount. Used by the dashboard's SOS-not-ready flow so a single tap on
+  // "Add a guardian" lands the user directly in the form instead of forcing
+  // them to also tap the "+" button on this screen.
+  const { openAdd: openAddParam } = useLocalSearchParams<{ openAdd?: string }>();
   const [formOpen, setFormOpen] = useState(false);
   // null = add mode; Guardian = edit mode for that guardian.
   // We don't reset this to null on close immediately — the sheet uses it on
   // its way out via the `useEffect` keyed on isOpen, so resetting too early
   // would clobber the closing animation. Cleared on the next open instead.
   const [editing, setEditing] = useState<Guardian | null>(null);
+
+  // Auto-open the add sheet when navigated here with `?openAdd=1`. We clear
+  // the param immediately via setParams so subsequent visits to this tab
+  // (e.g. swiping back) don't keep re-opening the sheet.
+  useEffect(() => {
+    if (openAddParam === '1') {
+      setEditing(null);
+      setFormOpen(true);
+      router.setParams({ openAdd: undefined });
+    }
+  }, [openAddParam, router]);
 
   const openAdd = () => {
     setEditing(null);

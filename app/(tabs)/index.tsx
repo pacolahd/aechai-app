@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
+import Toast from 'react-native-toast-message';
 import {
   MapPin,
   RefreshCw,
@@ -10,14 +12,19 @@ import {
   Battery,
   Droplets,
   Wind,
+  AlertTriangle,
 } from 'lucide-react-native';
 
 import { useBluetooth } from '@/hooks/useBluetooth';
 import { useDeviceData } from '@/hooks/useDeviceData';
 import { useSos } from '@/hooks/useSos';
+import { useSosReadiness } from '@/hooks/useSosReadiness';
+import { getCurrentSosLocation } from '@/lib/location';
 import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
 import { BluetoothDetailSheet } from '@/components/bluetooth/BluetoothDetailSheet';
 import { HoldButton } from '@/components/dashboard/HoldButton';
+import { SosNotReadySheet } from '@/components/dashboard/SosNotReadySheet';
+import { SosSetupNudgeButton } from '@/components/dashboard/SosSetupNudgeButton';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -133,37 +140,79 @@ function NoDeviceEmptyState({ onConnect }: { onConnect: () => void }) {
 }
 
 export default function Dashboard() {
+  const router = useRouter();
   const { isConnected, status } = useBluetooth();
   const { pm25, aqiLevel, aqiDescription, mistPercentage, hasData, lastUpdated } = useDeviceData();
   const { dayName, monthDay } = useCurrentDate();
   const { triggerSos, resolveAlert, isActive: sosActive, loading: sosLoading } = useSos();
+  const sosReadiness = useSosReadiness();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
+  const [notReadySheetOpen, setNotReadySheetOpen] = useState(false);
 
   const aqiColor = AQI_COLORS[aqiLevel] ?? AQI_COLORS.good;
 
-  const handleTriggerSos = useCallback(
-    () =>
-      triggerSos({
-        lat: 6.5244,
-        lng: -1.5,
-        address: 'Current location',
-        pm25: pm25 ?? undefined,
-      }),
-    [triggerSos, pm25],
-  );
+  // Real SOS handler — fetches the user's actual coordinates instead of the
+  // hardcoded fake Kumasi coordinates that used to live here. Defense in
+  // depth: re-checks readiness at trigger time so a race between the
+  // hold-button completing and a permission revocation can't slip through.
+  const handleTriggerSos = useCallback(async () => {
+    if (!sosReadiness.isReady) {
+      setNotReadySheetOpen(true);
+      return;
+    }
+    const loc = await getCurrentSosLocation();
+    if (!loc) {
+      Toast.show({
+        type: 'error',
+        text1: 'Could not get your location',
+        text2: 'Make sure GPS is on and try again.',
+        visibilityTime: 5000,
+      });
+      return;
+    }
+    await triggerSos({
+      lat: loc.lat,
+      lng: loc.lng,
+      address: loc.address,
+      pm25: pm25 ?? undefined,
+    });
+  }, [sosReadiness.isReady, triggerSos, pm25]);
 
-  // Fetch the user's current location once on mount. Uses last-known position
-  // (cached, ~instant) so the dashboard isn't slowed down by a fresh GPS fix.
-  // Falls back silently if permission isn't granted or geocoding fails — the
-  // location row simply doesn't render.
+  // Tap handler for the dimmed SOS button (shown when prereqs aren't met).
+  // Pops the blocking sheet so the user can fix what's missing.
+  const handleNotReadyTap = useCallback(() => {
+    setNotReadySheetOpen(true);
+  }, []);
+
+  // Navigate to the guardians tab AND auto-open the add sheet via query
+  // param. The guardians screen reads `?openAdd=1` on mount and immediately
+  // opens the form, then clears the param via setParams so subsequent visits
+  // to the tab don't keep re-opening it.
+  const handleAddGuardian = useCallback(() => {
+    router.push('/(tabs)/guardians?openAdd=1');
+  }, [router]);
+
+  // Fetch the user's current location for the header label. Re-runs whenever
+  // SOS-readiness reports that location permission flipped from denied to
+  // granted (e.g. user just enabled it via the SOS setup flow). Without this
+  // dep, the label would stay empty even after the user enabled location
+  // mid-session, because the effect would never re-fire.
+  //
+  // Uses last-known position (cached, ~instant) so the dashboard isn't slowed
+  // down by a fresh GPS fix. Falls back silently if permission isn't granted
+  // or geocoding fails — the location row simply doesn't render.
   useEffect(() => {
+    if (sosReadiness.missingLocation) {
+      // No permission yet — clear any stale label and bail. The effect will
+      // re-run automatically once `missingLocation` flips false.
+      setLocationLabel(null);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
-        const { status: permStatus } = await Location.getForegroundPermissionsAsync();
-        if (permStatus !== 'granted') return;
         const pos =
           (await Location.getLastKnownPositionAsync()) ??
           (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }));
@@ -177,13 +226,13 @@ export default function Dashboard() {
         for (const p of parts) if (!dedup.includes(p as string)) dedup.push(p as string);
         setLocationLabel(dedup.slice(0, 2).join(', ') || null);
       } catch {
-        // Permission denied / GPS unavailable — leave location empty.
+        // GPS unavailable or geocoding throttled — leave the label empty.
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [sosReadiness.missingLocation]);
 
   return (
     <View className="flex-1 bg-surface">
@@ -220,24 +269,36 @@ export default function Dashboard() {
           contentContainerClassName="px-[24px] pb-[280px]"
           showsVerticalScrollIndicator={false}
         >
-          {/* Date + Location header */}
+          {/* Date + Location header. Two-column row: date/location on the
+              left, the pulsing SOS-setup nudge button on the right when SOS
+              prereqs aren't met. The nudge button is the *only* on-page
+              affordance for the not-ready state — the dimmed SOS button at
+              the bottom is the second redundant entry point. Both fire the
+              same SosNotReadySheet. */}
           <View className="gap-[16px] mt-[13px]">
-            <View className="gap-[2px]">
-              <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
-                {dayName}
-              </Text>
-              <Text className="font-inter-medium text-[24px] leading-[30px] tracking-[-0.15px] text-foreground">
-                {monthDay}
-              </Text>
-              {locationLabel ? (
-                <View className="flex-row items-center gap-[6px] mt-[4px]">
-                  <MapPin size={14} color="#A4A7AE" />
-                  <Text
-                    className="font-inter text-[13px] leading-[18px] tracking-[-0.14px] text-foreground-muted flex-1"
-                    numberOfLines={1}
-                  >
-                    {locationLabel}
-                  </Text>
+            <View className="flex-row items-start justify-between gap-[12px]">
+              <View className="gap-[2px] flex-1">
+                <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+                  {dayName}
+                </Text>
+                <Text className="font-inter-medium text-[24px] leading-[30px] tracking-[-0.15px] text-foreground">
+                  {monthDay}
+                </Text>
+                {locationLabel ? (
+                  <View className="flex-row items-center gap-[6px] mt-[4px]">
+                    <MapPin size={14} color="#A4A7AE" />
+                    <Text
+                      className="font-inter text-[13px] leading-[18px] tracking-[-0.14px] text-foreground-muted flex-1"
+                      numberOfLines={1}
+                    >
+                      {locationLabel}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              {!sosActive && !sosReadiness.isLoading && !sosReadiness.isReady ? (
+                <View className="mt-[4px]">
+                  <SosSetupNudgeButton onPress={handleNotReadyTap} />
                 </View>
               ) : null}
             </View>
@@ -336,11 +397,15 @@ export default function Dashboard() {
           )}
         </ScrollView>
 
-        {/* SOS / I'm fine Button — anchored at the bottom of the screen above the
-            tab bar. Same position regardless of connected state.
-            Both states are hold-to-confirm with a circular progress ring:
-              - SOS: 1.5s hold (prevent accidental panic-fires)
-              - I'm fine: 5s hold (deliberate dismissal of an active emergency) */}
+        {/* SOS / I'm fine Button — anchored at the bottom of the screen above
+            the tab bar. Same position regardless of connected state.
+            Three rendered states:
+              - sosActive          → "I'm fine" hold-to-resolve (2.5s)
+              - !active && ready   → "SOS" hold-to-trigger (1s)
+              - !active && !ready  → dimmed Pressable that opens SosNotReadySheet
+            We render the dimmed variant rather than disabling the HoldButton so
+            the user gets a clear "tap me to find out why" affordance instead of
+            an unresponsive ring that just doesn't fill. */}
         <View
           className="absolute left-0 right-0 items-center gap-[6px]"
           style={{ bottom: 100 }}
@@ -356,7 +421,7 @@ export default function Dashboard() {
               progressColor="#9CF755"
               onComplete={resolveAlert}
             />
-          ) : (
+          ) : sosReadiness.isReady ? (
             <HoldButton
               label="SOS"
               duration={1000}
@@ -366,11 +431,44 @@ export default function Dashboard() {
               progressColor="#FF3434"
               onComplete={handleTriggerSos}
             />
+          ) : (
+            <Pressable
+              onPress={handleNotReadyTap}
+              className="size-[140px] rounded-full items-center justify-center"
+              style={{
+                backgroundColor: 'rgba(255, 0, 0, 0.35)',
+                borderWidth: 6,
+                borderColor: 'rgba(255, 52, 52, 0.5)',
+              }}
+            >
+              <Text
+                className="font-inter-semibold text-[24px] leading-[30px] tracking-[-0.15px] text-white text-center"
+                style={{ opacity: 0.7 }}
+              >
+                SOS
+              </Text>
+              {/* Warning badge in the upper-right of the button — instantly
+                  legible "this isn't ready" signal even at a glance. */}
+              <View
+                className="absolute size-[32px] rounded-full items-center justify-center"
+                style={{
+                  top: 4,
+                  right: 4,
+                  backgroundColor: '#F6BC2F',
+                  borderWidth: 2,
+                  borderColor: '#0A0A0A',
+                }}
+              >
+                <AlertTriangle size={16} color="#252B37" />
+              </View>
+            </Pressable>
           )}
           <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[240px]">
             {sosActive
               ? 'Press and hold to confirm you are feeling fine'
-              : 'Press and hold to send an emergency alert with your location to all guardians'}
+              : sosReadiness.isReady
+                ? 'Press and hold to send an emergency alert with your location to all guardians'
+                : 'Tap to finish setting up SOS'}
           </Text>
         </View>
       </SafeAreaView>
@@ -384,6 +482,14 @@ export default function Dashboard() {
         isOpen={detailOpen}
         onClose={() => setDetailOpen(false)}
         onSwitchDevice={() => setScannerOpen(true)}
+      />
+      <SosNotReadySheet
+        isOpen={notReadySheetOpen}
+        onClose={() => setNotReadySheetOpen(false)}
+        missingLocation={sosReadiness.missingLocation}
+        missingGuardians={sosReadiness.missingGuardians}
+        onEnableLocation={sosReadiness.requestLocationPermission}
+        onAddGuardian={handleAddGuardian}
       />
     </View>
   );
