@@ -598,20 +598,29 @@ export default function Dashboard() {
               </Text>
               {/* Warning badge in the upper-right of the button — instantly
                   legible "this isn't ready" signal even at a glance.
-                  Uses the same `ShieldAlert` icon as the SosSetupNudgeButton
-                  in the page header so the two affordances read as
-                  visually paired (same shape = same meaning). */}
+                  Uses the same `ShieldAlert` icon AND the same brand
+                  primary `#C7CEA1` (sage) background as the
+                  SosSetupNudgeButton in the page header so the two
+                  affordances read as visually paired. Brand sage is
+                  deliberately distinct from the WHO `good` color
+                  (vivid emerald `#22C55E`) so users don't mistake it
+                  for an air-quality status indicator. */}
               <View
                 className="absolute size-[32px] rounded-full items-center justify-center"
                 style={{
                   top: 4,
                   right: 4,
-                  backgroundColor: '#F6BC2F',
+                  backgroundColor: '#C7CEA1',
                   borderWidth: 2,
                   borderColor: '#0A0A0A',
                 }}
               >
-                <ShieldAlert size={16} color="#252B37" />
+                {/* Icon color matches SosSetupNudgeButton: orange-600
+                    (#EA580C) — one shade deeper than the AQI
+                    `unhealthy` color (#F97316) so a glance never
+                    confuses this structural warning with an
+                    air-quality status. */}
+                <ShieldAlert size={16} color="#EA580C" />
               </View>
             </Pressable>
           )}

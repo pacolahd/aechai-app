@@ -16,7 +16,14 @@ interface Props {
 }
 
 const SIZE = 38;
-const HALO_MAX_SCALE = 2.2;
+// Halo max scale tuned down from 2.2 → 1.6 (~73% of the original) and the
+// max opacity tuned down from 0.55 → 0.4 in the useEffect below. The
+// original ping was loud enough to keep grabbing the eye every cycle on
+// the dashboard, which started feeling pushy in long-running sessions.
+// At 1.6× the halo extends to 38 × 1.6 = ~61px from a 38px button — still
+// a clearly visible "I'm here" pulse but it doesn't crowd neighbouring
+// header elements (the date/location text on the left).
+const HALO_MAX_SCALE = 1.6;
 const PULSE_DURATION = 1600;
 const BREATH_DURATION = 1200;
 
@@ -45,7 +52,10 @@ const BREATH_DURATION = 1200;
  */
 export function SosSetupNudgeButton({ onPress }: Props) {
   const haloScale = useSharedValue(1);
-  const haloOpacity = useSharedValue(0.55);
+  // Lowered from 0.55 → 0.4 to match the smaller HALO_MAX_SCALE — a
+  // tighter halo with slightly less starting opacity reads as a calmer
+  // ping, less "alarming notification" and more "passive reminder".
+  const haloOpacity = useSharedValue(0.4);
   const buttonScale = useSharedValue(1);
 
   useEffect(() => {
@@ -64,7 +74,10 @@ export function SosSetupNudgeButton({ onPress }: Props) {
     );
     haloOpacity.value = withRepeat(
       withSequence(
-        withTiming(0.55, { duration: 0 }),
+        // Reset to 0.4 at the top of every loop (matching the
+        // useSharedValue initial value above) so the ring restarts
+        // cleanly. Lowered from 0.55 → 0.4 to match the calmer pulse.
+        withTiming(0.4, { duration: 0 }),
         withTiming(0, {
           duration: PULSE_DURATION,
           easing: Easing.out(Easing.cubic),
@@ -114,13 +127,18 @@ export function SosSetupNudgeButton({ onPress }: Props) {
         }}
       >
         {/* Halo ping — absolutely positioned so its scale doesn't push the
-            button. backgroundColor in yellow at 0.55 max opacity. */}
+            button. Color is the AeChai brand primary `#C7CEA1` (sage),
+            which is deliberately NOT in the WHO AQI palette (the WHO
+            `good` color is the vivid emerald `#22C55E`, visually
+            distinct from this desaturated sage), so the affordance
+            stays brand-aligned without colliding semantically with
+            any air-quality status. */}
         <Animated.View
           style={[
             StyleSheet.absoluteFill,
             {
               borderRadius: SIZE / 2,
-              backgroundColor: '#F6BC2F',
+              backgroundColor: '#C7CEA1',
             },
             haloStyle,
           ]}
@@ -133,14 +151,15 @@ export function SosSetupNudgeButton({ onPress }: Props) {
               width: SIZE,
               height: SIZE,
               borderRadius: SIZE / 2,
-              backgroundColor: '#F6BC2F',
+              backgroundColor: '#C7CEA1',
               alignItems: 'center',
               justifyContent: 'center',
               borderWidth: 1.5,
               borderColor: '#0A0A0A',
               // iOS shadow + Android elevation so the button visibly lifts
-              // off the dashboard background image
-              shadowColor: '#F6BC2F',
+              // off the dashboard background image. Shadow color matches
+              // the button so the glow looks like a soft sage halo.
+              shadowColor: '#C7CEA1',
               shadowOffset: { width: 0, height: 0 },
               shadowOpacity: 0.6,
               shadowRadius: 8,
@@ -149,7 +168,14 @@ export function SosSetupNudgeButton({ onPress }: Props) {
             buttonStyle,
           ]}
         >
-          <ShieldAlert size={20} color="#252B37" />
+          {/* Icon color is orange-600 (#EA580C), one shade deeper than
+              the AQI `unhealthy` color #F97316 (orange-500). Going one
+              step deeper avoids the cross-talk where a small orange
+              icon on the dashboard could subliminally read as an
+              air-quality warning. The contrast against the sage
+              background is strong enough that the warning intent
+              comes through immediately. */}
+          <ShieldAlert size={20} color="#EA580C" />
         </Animated.View>
       </Animated.View>
     </Pressable>
