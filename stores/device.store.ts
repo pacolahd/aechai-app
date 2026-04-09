@@ -1,7 +1,40 @@
 import { create } from 'zustand';
 import { FIRMWARE_PM_DISPLAY_SCALE } from '@/constants/ble';
 
-export type AqiLevel = 'good' | 'moderate' | 'unhealthy' | 'hazardous';
+/**
+ * Air-quality classification ladder, modeled on the WHO 2021 Global Air
+ * Quality Guidelines (Geneva: World Health Organization, 2021). The 6-bucket
+ * structure mirrors the WHO Air Quality Guideline (AQG) + four Interim
+ * Targets (IT-4 through IT-1) plus a "beyond IT-1" hazardous bucket:
+ *
+ *   good            → AQG met (recommended target)
+ *   fair            → IT-4 (close to target — 2005 WHO AQG level)
+ *   moderate        → IT-3
+ *   unhealthy       → IT-2
+ *   very_unhealthy  → IT-1
+ *   hazardous       → above all interim targets
+ *
+ * Source: WHO global air quality guidelines, Tables 3.6 (PM2.5 24-hour) and
+ * 0.1 (executive summary). The 24-hour values are used here because the
+ * device sends real-time spot readings — the 24-hour AQG/IT framework is
+ * the closest WHO threshold structure for acute "right now" exposure.
+ * Annual AQG values (5 µg/m³ for PM2.5) are reserved for the eventual
+ * monitor-history screen which can compute true daily/weekly averages.
+ */
+export type AqiLevel =
+  | 'good'
+  | 'fair'
+  | 'moderate'
+  | 'unhealthy'
+  | 'very_unhealthy'
+  | 'hazardous';
+
+/**
+ * Spray-mode enum kept for backward compatibility with the device store
+ * shape — the firmware doesn't broadcast or accept spray-mode commands
+ * yet, so the field is set to a no-op default and the value is unused
+ * by the dashboard.
+ */
 export type SprayMode = 'auto' | 'turbo' | 'eco' | 'pulse';
 
 interface DeviceState {
@@ -34,41 +67,55 @@ interface DeviceState {
   reset: () => void;
 }
 
-// Standard 24-hour PM2.5 µg/m³ thresholds (US EPA NowCast simplified):
-//   ≤12     good
-//   ≤35.4   moderate
-//   ≤55.4   unhealthy
-//   >55.4   hazardous
+// ─── PM2.5 24-hour thresholds (µg/m³) — WHO 2021, Table 3.6 ──────────
 //
-// The firmware divides raw SPS30 values by FIRMWARE_PM_DISPLAY_SCALE (2500)
-// before sending. We classify SCALED values, so we have to divide the
-// thresholds by the same factor. Without this, every reading would
-// classify as "good" (since scaled values fall in 0–1 range, well below
-// the 12 µg/m³ "good" cutoff) and the AQI badge would be useless.
-const PM25_GOOD_SCALED = 12 / FIRMWARE_PM_DISPLAY_SCALE;
-const PM25_MODERATE_SCALED = 35.4 / FIRMWARE_PM_DISPLAY_SCALE;
-const PM25_UNHEALTHY_SCALED = 55.4 / FIRMWARE_PM_DISPLAY_SCALE;
+//   AQG (good)        ≤ 15
+//   Interim Target 4  ≤ 25
+//   Interim Target 3  ≤ 37.5
+//   Interim Target 2  ≤ 50
+//   Interim Target 1  ≤ 75
+//   above all targets > 75
+//
+// The firmware divides raw SPS30 values by FIRMWARE_PM_DISPLAY_SCALE
+// (2500) before sending. We classify SCALED values, so we have to divide
+// the thresholds by the same factor. Without this, almost every reading
+// would classify as "good" (since scaled values fall in 0–1 range, well
+// below 15 µg/m³).
+const PM25_GOOD_SCALED = 15 / FIRMWARE_PM_DISPLAY_SCALE;            // AQG
+const PM25_FAIR_SCALED = 25 / FIRMWARE_PM_DISPLAY_SCALE;            // IT-4
+const PM25_MODERATE_SCALED = 37.5 / FIRMWARE_PM_DISPLAY_SCALE;      // IT-3
+const PM25_UNHEALTHY_SCALED = 50 / FIRMWARE_PM_DISPLAY_SCALE;       // IT-2
+const PM25_VERY_UNHEALTHY_SCALED = 75 / FIRMWARE_PM_DISPLAY_SCALE;  // IT-1
 
-function classifyPm25Scaled(scaledPm25: number): AqiLevel {
-  if (scaledPm25 <= PM25_GOOD_SCALED) return 'good';
-  if (scaledPm25 <= PM25_MODERATE_SCALED) return 'moderate';
-  if (scaledPm25 <= PM25_UNHEALTHY_SCALED) return 'unhealthy';
+function classifyPm25Scaled(scaled: number): AqiLevel {
+  if (scaled <= PM25_GOOD_SCALED) return 'good';
+  if (scaled <= PM25_FAIR_SCALED) return 'fair';
+  if (scaled <= PM25_MODERATE_SCALED) return 'moderate';
+  if (scaled <= PM25_UNHEALTHY_SCALED) return 'unhealthy';
+  if (scaled <= PM25_VERY_UNHEALTHY_SCALED) return 'very_unhealthy';
   return 'hazardous';
 }
 
-// PM10 24-hour standard thresholds:
-//   ≤54     good
-//   ≤154    moderate
-//   ≤254    unhealthy
-//   >254    hazardous
-const PM10_GOOD_SCALED = 54 / FIRMWARE_PM_DISPLAY_SCALE;
-const PM10_MODERATE_SCALED = 154 / FIRMWARE_PM_DISPLAY_SCALE;
-const PM10_UNHEALTHY_SCALED = 254 / FIRMWARE_PM_DISPLAY_SCALE;
+// ─── PM10 24-hour thresholds (µg/m³) — WHO 2021, Table 0.1 ───────────
+//
+//   AQG (good)        ≤ 45
+//   Interim Target 4  ≤ 50
+//   Interim Target 3  ≤ 75
+//   Interim Target 2  ≤ 100
+//   Interim Target 1  ≤ 150
+//   above all targets > 150
+const PM10_GOOD_SCALED = 45 / FIRMWARE_PM_DISPLAY_SCALE;
+const PM10_FAIR_SCALED = 50 / FIRMWARE_PM_DISPLAY_SCALE;
+const PM10_MODERATE_SCALED = 75 / FIRMWARE_PM_DISPLAY_SCALE;
+const PM10_UNHEALTHY_SCALED = 100 / FIRMWARE_PM_DISPLAY_SCALE;
+const PM10_VERY_UNHEALTHY_SCALED = 150 / FIRMWARE_PM_DISPLAY_SCALE;
 
-function classifyPm10Scaled(scaledPm10: number): AqiLevel {
-  if (scaledPm10 <= PM10_GOOD_SCALED) return 'good';
-  if (scaledPm10 <= PM10_MODERATE_SCALED) return 'moderate';
-  if (scaledPm10 <= PM10_UNHEALTHY_SCALED) return 'unhealthy';
+function classifyPm10Scaled(scaled: number): AqiLevel {
+  if (scaled <= PM10_GOOD_SCALED) return 'good';
+  if (scaled <= PM10_FAIR_SCALED) return 'fair';
+  if (scaled <= PM10_MODERATE_SCALED) return 'moderate';
+  if (scaled <= PM10_UNHEALTHY_SCALED) return 'unhealthy';
+  if (scaled <= PM10_VERY_UNHEALTHY_SCALED) return 'very_unhealthy';
   return 'hazardous';
 }
 

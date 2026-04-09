@@ -24,11 +24,18 @@ export function useDeviceData() {
   const mistPercentage =
     mistRemainingMl != null ? Math.round((mistRemainingMl / 500) * 100) : null;
 
+  // Descriptions are short, plain-language summaries of each WHO 2021
+  // 24-hour PM2.5 ladder rung. Designed to fit on the dashboard's
+  // single description line under the AQI badge — no need to be
+  // academic, just enough for the user to know whether to be concerned.
+  // Each line ends without a period to match the existing tone.
   const aqiDescription: Record<string, string> = {
-    good: 'Air quality is satisfactory',
-    moderate: 'Acceptable air quality',
-    unhealthy: 'Health effects possible for sensitive groups',
-    hazardous: 'Health alert — everyone may be affected',
+    good: 'Meets WHO air quality guidelines',
+    fair: 'Slightly above WHO target — generally acceptable',
+    moderate: 'Above WHO target — sensitive groups may feel effects',
+    unhealthy: 'Health effects likely — limit prolonged outdoor activity',
+    very_unhealthy: 'Significant health risk — reduce outdoor exposure',
+    hazardous: 'Emergency conditions — avoid outdoor exposure',
   };
 
   return {

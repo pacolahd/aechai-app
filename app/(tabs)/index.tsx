@@ -46,17 +46,31 @@ function formatTimeAgo(isoString: string): string {
   return `${hours}h ago`;
 }
 
+// Six-bucket WHO 2021 ladder. Colors deliberately follow the US EPA AQI
+// convention because that's what users instinctively read worldwide:
+//   good            green   — AQG met
+//   fair            lime    — IT-4 (close to target)
+//   moderate        amber   — IT-3
+//   unhealthy       orange  — IT-2
+//   very_unhealthy  purple  — IT-1
+//   hazardous       maroon  — beyond IT-1
+// Purple + maroon at the top end is the standard EPA color choice for
+// "this is significantly worse than orange-red, pay attention".
 const AQI_COLORS: Record<string, { badge: string; text: string }> = {
-  good: { badge: '#22C55E', text: '#22C55E' },
-  moderate: { badge: '#F6BC2F', text: '#F6BC2F' },
-  unhealthy: { badge: '#F04438', text: '#F04438' },
-  hazardous: { badge: '#DC2626', text: '#DC2626' },
+  good:           { badge: '#22C55E', text: '#22C55E' }, // green-500
+  fair:           { badge: '#84CC16', text: '#84CC16' }, // lime-500
+  moderate:       { badge: '#F6BC2F', text: '#F6BC2F' }, // amber
+  unhealthy:      { badge: '#F97316', text: '#F97316' }, // orange-500
+  very_unhealthy: { badge: '#A855F7', text: '#A855F7' }, // purple-500
+  hazardous:      { badge: '#7F1D1D', text: '#B91C1C' }, // maroon (text slightly brighter for contrast)
 };
 
 const AQI_LABELS: Record<string, string> = {
   good: 'Good',
+  fair: 'Fair',
   moderate: 'Moderate',
   unhealthy: 'Unhealthy',
+  very_unhealthy: 'Very Unhealthy',
   hazardous: 'Hazardous',
 };
 
@@ -395,15 +409,11 @@ export default function Dashboard() {
                     icon={Wind}
                     label="PM 10"
                     value={pm10 != null ? pm10.toFixed(3) : '—'}
-                    valueColor={
-                      pm10Level === 'good'
-                        ? '#22C55E'
-                        : pm10Level === 'moderate'
-                          ? '#F6BC2F'
-                          : pm10Level === 'unhealthy'
-                            ? '#F04438'
-                            : '#DC2626'
-                    }
+                    // Same WHO ladder + EPA-convention colors as the
+                    // PM2.5 badge above. Single source of truth via
+                    // AQI_COLORS so a future palette change updates
+                    // everything in lockstep.
+                    valueColor={(AQI_COLORS[pm10Level] ?? AQI_COLORS.good).text}
                   />
                 </View>
               </View>
