@@ -5,7 +5,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  User,
   Bluetooth,
   Clock,
   SprayCan,
@@ -18,11 +17,14 @@ import {
 import { useBluetooth } from '@/hooks/useBluetooth';
 import { useDeviceData } from '@/hooks/useDeviceData';
 import { useAuth } from '@/hooks/useAuth';
+import { useUserAvatar } from '@/hooks/useUserAvatar';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
 import { SprayModeSheet } from '@/components/profile/SprayModeSheet';
 import { ConfirmModal } from '@/components/profile/ConfirmModal';
 import { DeviceScannerSheet } from '@/components/bluetooth/DeviceScannerSheet';
+import { Avatar } from '@/components/ui/Avatar';
+import { ImageCaptureModal } from '@/components/capture/ImageCaptureModal';
 
 const SPRAY_LABELS: Record<string, string> = {
   auto: 'Auto', turbo: 'Turbo', eco: 'Eco', pulse: 'Pulse',
@@ -36,22 +38,29 @@ export default function Profile() {
   const user = useAuthStore((s) => s.user);
 
   const [profileName, setProfileName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [spraySheetOpen, setSpraySheetOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [disconnectModalOpen, setDisconnectModalOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
 
-  // Refresh profile name from DB on every focus
+  const { upload: uploadAvatar, remove: removeAvatar, uploading: avatarUploading } =
+    useUserAvatar(avatarUrl, setAvatarUrl);
+
+  // Refresh profile name + avatar from DB on every focus, so changes made on
+  // edit-profile or after a fresh upload are reflected when we come back here.
   useFocusEffect(
     useCallback(() => {
       if (!user) return;
       supabase
         .from('profiles')
-        .select('full_name')
+        .select('full_name, avatar_url')
         .eq('id', user.id)
         .maybeSingle()
         .then(({ data }) => {
           if (data?.full_name) setProfileName(data.full_name);
+          setAvatarUrl(data?.avatar_url ?? null);
         });
     }, [user]),
   );
@@ -116,9 +125,13 @@ export default function Profile() {
                 </Text>
               </Pressable>
             </View>
-            <View className="size-[70px] rounded-full bg-surface-secondary items-center justify-center overflow-hidden">
-              <User size={40} color="#A4A7AE" />
-            </View>
+            <Avatar
+              uri={avatarUrl}
+              size={70}
+              editable
+              loading={avatarUploading}
+              onPress={() => setAvatarSheetOpen(true)}
+            />
           </View>
 
           {/* Cards section */}
@@ -247,6 +260,14 @@ export default function Profile() {
         confirmLabel="Logout"
         confirmVariant="destructive"
         onConfirm={handleLogout}
+      />
+      <ImageCaptureModal
+        visible={avatarSheetOpen}
+        onClose={() => setAvatarSheetOpen(false)}
+        onResult={uploadAvatar}
+        onRemove={avatarUrl ? removeAvatar : undefined}
+        hasCurrentImage={!!avatarUrl}
+        title="Profile picture"
       />
       <ConfirmModal
         isOpen={disconnectModalOpen}

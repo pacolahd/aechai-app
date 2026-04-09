@@ -9,6 +9,7 @@ import {
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { supabase } from '@/lib/supabase';
 import { safeErrorMessage } from '@/lib/errors';
+import { importSsoAvatar } from '@/lib/avatars';
 import { useAuthStore } from '@/stores/auth.store';
 import Toast from 'react-native-toast-message';
 
@@ -305,11 +306,16 @@ export function useAuth() {
       if (!idToken) {
         throw new Error('No idToken returned from Google');
       }
-      const { error } = await supabase.auth.signInWithIdToken({
+      const { data, error } = await supabase.auth.signInWithIdToken({
         provider: 'google',
         token: idToken,
       });
       if (error) throw error;
+      // Fire-and-forget: copy Google's profile picture into our own bucket
+      // on first sign-in. The function bails out if the user already has an
+      // avatar, so it's safe to call on every sign-in. We deliberately don't
+      // await — sign-in must not be blocked on a Google CDN download.
+      if (data.user) void importSsoAvatar(data.user);
       return { success: true };
     } catch (error: any) {
       if (isErrorWithCode(error)) {
@@ -347,11 +353,15 @@ export function useAuth() {
       if (!credential.identityToken) {
         throw new Error('No identityToken returned from Apple');
       }
-      const { error } = await supabase.auth.signInWithIdToken({
+      const { data, error } = await supabase.auth.signInWithIdToken({
         provider: 'apple',
         token: credential.identityToken,
       });
       if (error) throw error;
+      // Apple doesn't return a profile picture, so this is effectively a
+      // no-op for Apple users — but we call it for symmetry with Google in
+      // case Apple ever changes that behavior.
+      if (data.user) void importSsoAvatar(data.user);
 
       // Apple only provides fullName on the FIRST sign-in.
       // Persist it to user metadata so we can use it during onboarding.

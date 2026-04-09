@@ -34,7 +34,15 @@ export function useGuardians() {
   });
 
   const addGuardian = useMutation({
-    mutationFn: async ({ name, phoneNumber }: { name: string; phoneNumber: string }) => {
+    mutationFn: async ({
+      name,
+      phoneNumber,
+      avatarUrl,
+    }: {
+      name: string;
+      phoneNumber: string;
+      avatarUrl?: string | null;
+    }): Promise<Guardian> => {
       if (!user) throw new Error('Not authenticated');
       const { data, error } = await supabase
         .from('guardians')
@@ -42,6 +50,7 @@ export function useGuardians() {
           user_id: user.id,
           name: name.trim(),
           phone_number: phoneNumber.trim(),
+          avatar_url: avatarUrl ?? null,
         })
         .select()
         .single();
@@ -54,6 +63,44 @@ export function useGuardians() {
     },
     onError: (error) => {
       Toast.show({ type: 'error', text1: 'Failed to add guardian', text2: safeErrorMessage(error) });
+    },
+  });
+
+  const updateGuardian = useMutation({
+    mutationFn: async ({
+      id,
+      name,
+      phoneNumber,
+      avatarUrl,
+    }: {
+      id: string;
+      name: string;
+      phoneNumber: string;
+      // `undefined` = leave the column as-is. `null` = explicitly clear it.
+      avatarUrl?: string | null;
+    }): Promise<Guardian> => {
+      if (!user) throw new Error('Not authenticated');
+      const patch: Record<string, unknown> = {
+        name: name.trim(),
+        phone_number: phoneNumber.trim(),
+      };
+      if (avatarUrl !== undefined) patch.avatar_url = avatarUrl;
+      const { data, error } = await supabase
+        .from('guardians')
+        .update(patch)
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      Toast.show({ type: 'success', text1: 'Guardian updated' });
+    },
+    onError: (error) => {
+      Toast.show({ type: 'error', text1: 'Failed to update', text2: safeErrorMessage(error) });
     },
   });
 
@@ -82,6 +129,7 @@ export function useGuardians() {
     isError: guardians.isError,
     refetch: guardians.refetch,
     addGuardian,
+    updateGuardian,
     removeGuardian,
   };
 }

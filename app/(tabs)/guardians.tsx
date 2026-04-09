@@ -2,47 +2,47 @@ import { useState } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, Image, ImageBackground, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Plus, User } from 'lucide-react-native';
+import { Plus, ChevronRight } from 'lucide-react-native';
 
 import { Button } from '@/components/ui/Button';
+import { Avatar } from '@/components/ui/Avatar';
 import { useGuardians, type Guardian } from '@/hooks/useGuardians';
-import { AddGuardianSheet } from '@/components/guardians/AddGuardianSheet';
-import { ConfirmModal } from '@/components/profile/ConfirmModal';
+import { GuardianFormSheet } from '@/components/guardians/GuardianFormSheet';
 
 function GuardianRow({
   guardian,
-  onRemove,
+  onPress,
   isLast,
 }: {
   guardian: Guardian;
-  onRemove: () => void;
+  onPress: () => void;
   isLast: boolean;
 }) {
   return (
     <>
-      <View className="flex-row items-center justify-between">
-        <View className="flex-row items-center gap-[6px]">
-          <View className="size-[40px] rounded-full bg-surface-secondary items-center justify-center overflow-hidden">
-            <User size={20} color="#A4A7AE" />
-          </View>
-          <View className="gap-[4px]">
-            <Text className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground">
+      <Pressable
+        onPress={onPress}
+        className="flex-row items-center justify-between"
+      >
+        <View className="flex-row items-center gap-[10px] flex-1 mr-[8px]">
+          <Avatar uri={guardian.avatar_url} size={40} />
+          <View className="gap-[4px] flex-1">
+            <Text
+              className="font-inter text-[14px] leading-[20px] tracking-[-0.16px] text-foreground"
+              numberOfLines={1}
+            >
               {guardian.name}
             </Text>
-            <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted">
+            <Text
+              className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted"
+              numberOfLines={1}
+            >
               {guardian.phone_number}
             </Text>
           </View>
         </View>
-        <Pressable
-          onPress={onRemove}
-          className="bg-surface-darker rounded-[8px] px-[10px] py-[6px]"
-        >
-          <Text className="font-inter-medium text-[12px] leading-[16px] tracking-[-0.12px] text-white">
-            Remove
-          </Text>
-        </Pressable>
-      </View>
+        <ChevronRight size={18} color="#A4A7AE" />
+      </Pressable>
       {!isLast && <View className="h-[0.5px] bg-app-border my-[16px]" />}
     </>
   );
@@ -72,14 +72,22 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
 }
 
 export default function Guardians() {
-  const { guardians, isLoading, removeGuardian } = useGuardians();
-  const [addSheetOpen, setAddSheetOpen] = useState(false);
-  const [removeTarget, setRemoveTarget] = useState<Guardian | null>(null);
+  const { guardians, isLoading } = useGuardians();
+  const [formOpen, setFormOpen] = useState(false);
+  // null = add mode; Guardian = edit mode for that guardian.
+  // We don't reset this to null on close immediately — the sheet uses it on
+  // its way out via the `useEffect` keyed on isOpen, so resetting too early
+  // would clobber the closing animation. Cleared on the next open instead.
+  const [editing, setEditing] = useState<Guardian | null>(null);
 
-  const handleConfirmRemove = async () => {
-    if (!removeTarget) return;
-    setRemoveTarget(null);
-    await removeGuardian.mutateAsync(removeTarget.id);
+  const openAdd = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (guardian: Guardian) => {
+    setEditing(guardian);
+    setFormOpen(true);
   };
 
   return (
@@ -105,7 +113,7 @@ export default function Guardians() {
             Guardians
           </Text>
           <Pressable
-            onPress={() => setAddSheetOpen(true)}
+            onPress={openAdd}
             className="rounded-full p-[5px] overflow-hidden"
             style={{ backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 0.5, borderColor: 'white' }}
           >
@@ -118,7 +126,7 @@ export default function Guardians() {
             <ActivityIndicator size="large" color="#C7CEA1" />
           </View>
         ) : guardians.length === 0 ? (
-          <EmptyState onAdd={() => setAddSheetOpen(true)} />
+          <EmptyState onAdd={openAdd} />
         ) : (
           <ScrollView
             className="flex-1"
@@ -133,31 +141,24 @@ export default function Guardians() {
                 <GuardianRow
                   key={guardian.id}
                   guardian={guardian}
-                  onRemove={() => setRemoveTarget(guardian)}
+                  onPress={() => openEdit(guardian)}
                   isLast={index === guardians.length - 1}
                 />
               ))}
             </View>
+            {/* Hint that the row itself is tappable */}
+            <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center mt-[12px]">
+              Tap a guardian to edit or remove them
+            </Text>
           </ScrollView>
         )}
       </SafeAreaView>
 
-      {/* Add sheet */}
-      <AddGuardianSheet
-        isOpen={addSheetOpen}
-        onClose={() => setAddSheetOpen(false)}
-      />
-
-      {/* Remove confirmation */}
-      <ConfirmModal
-        isOpen={!!removeTarget}
-        onClose={() => setRemoveTarget(null)}
-        icon={User}
-        title={`Remove ${removeTarget?.name ?? 'guardian'}?`}
-        body="This person will no longer be notified during emergencies."
-        confirmLabel="Remove"
-        confirmVariant="destructive"
-        onConfirm={handleConfirmRemove}
+      <GuardianFormSheet
+        isOpen={formOpen}
+        onClose={() => setFormOpen(false)}
+        guardian={editing}
+        onDeleted={() => setEditing(null)}
       />
     </View>
   );

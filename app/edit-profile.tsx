@@ -8,15 +8,23 @@ import Toast from 'react-native-toast-message';
 import { BackButton } from '@/components/ui/BackButton';
 import { TextInput } from '@/components/ui/TextInput';
 import { Button } from '@/components/ui/Button';
+import { Avatar } from '@/components/ui/Avatar';
+import { ImageCaptureModal } from '@/components/capture/ImageCaptureModal';
 import { useAuthStore } from '@/stores/auth.store';
+import { useUserAvatar } from '@/hooks/useUserAvatar';
 import { supabase } from '@/lib/supabase';
 
 export default function EditProfile() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const [name, setName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
+
+  const { upload: uploadAvatar, remove: removeAvatar, uploading: avatarUploading } =
+    useUserAvatar(avatarUrl, setAvatarUrl);
 
   useEffect(() => {
     if (!user) return;
@@ -24,12 +32,13 @@ export default function EditProfile() {
       try {
         const { data, error } = await supabase
           .from('profiles')
-          .select('full_name')
+          .select('full_name, avatar_url')
           .eq('id', user.id)
           .maybeSingle();
         if (error) throw error;
         if (data) {
           setName(data.full_name || '');
+          setAvatarUrl(data.avatar_url ?? null);
         }
       } catch (error: any) {
         Toast.show({ type: 'error', text1: 'Failed to load profile', text2: error.message });
@@ -87,6 +96,17 @@ export default function EditProfile() {
               </Text>
             </View>
 
+            {/* Avatar — tap to change */}
+            <View className="items-center mt-[8px] mb-[24px]">
+              <Avatar
+                uri={avatarUrl}
+                size={96}
+                editable
+                loading={avatarUploading}
+                onPress={() => setAvatarSheetOpen(true)}
+              />
+            </View>
+
             {/* Name input */}
             <View className="gap-[24px] mt-[16px]">
               <TextInput
@@ -115,6 +135,15 @@ export default function EditProfile() {
           </View>
         </Pressable>
       </KeyboardAvoidingView>
+
+      <ImageCaptureModal
+        visible={avatarSheetOpen}
+        onClose={() => setAvatarSheetOpen(false)}
+        onResult={uploadAvatar}
+        onRemove={avatarUrl ? removeAvatar : undefined}
+        hasCurrentImage={!!avatarUrl}
+        title="Profile picture"
+      />
     </SafeAreaView>
   );
 }

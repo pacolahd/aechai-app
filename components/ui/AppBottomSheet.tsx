@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, Pressable, Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BottomSheetModal,
@@ -104,6 +104,12 @@ export function AppBottomSheet({
       handleIndicatorStyle={{ backgroundColor: '#414651', width: 40 }}
       keyboardBehavior={keyboardBehavior}
       keyboardBlurBehavior="restore"
+      // On Android, gorhom defaults to `adjustPan`, which makes the OS pan
+      // the whole window when the keyboard opens and fights the sheet's own
+      // interactive keyboard handling — the focused input ends up hidden
+      // behind the keyboard. `adjustResize` lets the sheet shrink its content
+      // area properly and move the focused row above the keyboard.
+      android_keyboardInputMode="adjustResize"
     >
       {/* paddingBottom = base 24 + safe-area inset so content (especially the
           last button) always clears the iPhone home indicator. Without this,
@@ -112,18 +118,26 @@ export function AppBottomSheet({
         className="px-[24px] pt-[8px]"
         style={{ paddingBottom: 24 + insets.bottom }}
       >
-        {title || titleRight ? (
-          <View className="flex-row items-center justify-between gap-[12px] mb-[20px] mt-[4px]">
-            <Text
-              className="font-inter-medium text-[16px] text-foreground flex-1"
-              numberOfLines={1}
-            >
-              {title}
-            </Text>
-            {titleRight}
-          </View>
-        ) : null}
-        {children}
+        {/* Tap-outside-to-dismiss-keyboard. A Pressable only fires onPress
+            when the tap doesn't get consumed by a child that handles touches
+            itself (TextInput, other Pressables, scroll views), so tapping on
+            empty space inside the sheet dismisses the keyboard while taps on
+            controls still work normally. Keyboard.dismiss() is a no-op when
+            no keyboard is showing, so this is safe for sheets without inputs. */}
+        <Pressable onPress={() => Keyboard.dismiss()}>
+          {title || titleRight ? (
+            <View className="flex-row items-center justify-between gap-[12px] mb-[20px] mt-[4px]">
+              <Text
+                className="font-inter-medium text-[16px] text-foreground flex-1"
+                numberOfLines={1}
+              >
+                {title}
+              </Text>
+              {titleRight}
+            </View>
+          ) : null}
+          {children}
+        </Pressable>
       </BottomSheetView>
     </BottomSheetModal>
   );

@@ -79,6 +79,27 @@
           ],
           "bluetoothAlwaysPermission": "AeChai needs Bluetooth to connect to your air quality monitor."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "AeChai needs access to your photos so you can set a profile picture or add a photo for a guardian.",
+          "cameraPermission": "AeChai needs access to your camera so you can take a profile picture or take a photo for a guardian."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "AeChai uses the camera so you can take a profile picture or take a photo for a guardian.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "AeChai uses your contacts so you can quickly add trusted guardians without typing their details by hand."
+        }
       ]
     ],
     "extra": {
