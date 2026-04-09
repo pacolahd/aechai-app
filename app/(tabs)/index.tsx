@@ -1,5 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { View, Text, Pressable, ScrollView, ImageBackground, StyleSheet } from 'react-native';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -10,7 +19,7 @@ import {
   RefreshCw,
   Bluetooth,
   Wind,
-  AlertTriangle,
+  ShieldAlert,
 } from 'lucide-react-native';
 
 import { useBluetooth } from '@/hooks/useBluetooth';
@@ -113,6 +122,96 @@ function StatusBar({
           />
         </View>
       )}
+    </View>
+  );
+}
+
+/**
+ * "Reading the air around you…" placeholder shown in place of the
+ * PM2.5 big number while the device is connected but the sensor
+ * hasn't reported its first packet yet.
+ *
+ * Visual: an 88px circular surface with a Wind icon centered, wrapped
+ * in a yellow-green pinging halo that scales 1 → 1.6x and fades 0.35
+ * → 0 over 1.8s on infinite repeat. The halo + breath pattern matches
+ * `SosSetupNudgeButton` so the dashboard's animation language stays
+ * consistent across all "the system is waiting for something" affordances.
+ *
+ * Why not just show the dash:
+ *   - A blank 72px height where the big number used to be is jarring
+ *   - Users might think the device is broken
+ *   - This makes "warming up" feel intentional and active, not stuck
+ */
+function WaitingForReadingOrb() {
+  const haloScale = useSharedValue(1);
+  const haloOpacity = useSharedValue(0.35);
+
+  useEffect(() => {
+    // Halo ping — withSequence resets to (1, 0.35) at the top of every
+    // loop so the ring restarts cleanly after fading out, instead of
+    // staying stuck at the final scale.
+    haloScale.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 0 }),
+        withTiming(1.25, {
+          duration: 1800,
+          easing: Easing.out(Easing.cubic),
+        }),
+      ),
+      -1,
+    );
+    haloOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.35, { duration: 0 }),
+        withTiming(0, {
+          duration: 1800,
+          easing: Easing.out(Easing.cubic),
+        }),
+      ),
+      -1,
+    );
+    return () => {
+      cancelAnimation(haloScale);
+      cancelAnimation(haloOpacity);
+    };
+  }, [haloScale, haloOpacity]);
+
+  const haloStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: haloScale.value }],
+    opacity: haloOpacity.value,
+  }));
+
+  return (
+    <View className="items-center justify-center py-[16px]">
+      <View className="size-[120px] items-center justify-center">
+        {/* Halo ping — absolutely positioned so its scale doesn't push
+            anything around */}
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              width: 120,
+              height: 120,
+              borderRadius: 60,
+              backgroundColor: '#C7CEA1',
+            },
+            haloStyle,
+          ]}
+          pointerEvents="none"
+        />
+        {/* Solid orb */}
+        <View
+          className="size-[88px] rounded-full bg-surface-secondary items-center justify-center border border-app-border"
+        >
+          <Wind size={36} color="#C7CEA1" />
+        </View>
+      </View>
+      <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground text-center mt-[16px]">
+        Reading the air around you…
+      </Text>
+      <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center mt-[4px]">
+        First reading should arrive shortly
+      </Text>
     </View>
   );
 }
@@ -332,59 +431,66 @@ export default function Dashboard() {
               ) : null}
             </View>
 
-            {/* Last updated — only when there's actual data to update */}
-            {isConnected && (
+            {/* Last updated — only when there's an actual reading to be
+                "last updated". When the device is connected but we
+                haven't received the first packet yet, this row hides
+                entirely so the body's pulsing orb is the single
+                source of truth for "waiting for first reading…". */}
+            {isConnected && lastUpdated ? (
               <View className="flex-row items-center justify-center gap-[4px]">
                 <RefreshCw size={16} color="#A4A7AE" />
                 <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted">
-                  {lastUpdated
-                    ? `Last updated: ${formatTimeAgo(lastUpdated)}`
-                    : 'Waiting for data…'}
+                  Last updated: {formatTimeAgo(lastUpdated)}
                 </Text>
               </View>
-            )}
+            ) : null}
           </View>
 
           {isConnected ? (
             // ─── Connected: PM2.5 (primary) + PM10 (secondary) + connection ──
             <View className="items-center gap-[24px] mt-[16px]">
-              {/* PM2.5 — primary big-number card */}
+              {/* PM2.5 — primary big-number card.
+                  Two visual modes:
+                    - hasData → label + big number + AQI badge + description
+                    - !hasData → label + animated WaitingForReadingOrb
+                  The "PM 2.5" label stays in both modes so the user
+                  always knows what's being measured. */}
               <View className="items-center gap-[6px]">
                 <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-bright text-center">
                   PM 2.5
                 </Text>
-                <View className="items-center gap-[4px]">
-                  {/* Big number — displayed as-is from the firmware (which
-                      pre-scales raw SPS30 µg/m³ by 1/2500 for compact OLED
-                      display). No unit label below the number because the
-                      scaled value isn't in µg/m³ — the AQI badge is the
-                      meaningful interpretation. */}
-                  <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
-                    {hasData && pm25 != null ? pm25.toFixed(3) : '—'}
-                  </Text>
-
-                  {/* Level badge */}
-                  <View
-                    className="flex-row items-center gap-[4px] px-[10px] py-[4px] rounded-[25px]"
-                    style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.1)' }}
-                  >
+                {hasData && pm25 != null ? (
+                  <View className="items-center gap-[4px]">
+                    {/* Big number — displayed as-is from the firmware
+                        (which pre-scales raw SPS30 µg/m³ by 1/2500 for
+                        compact OLED display). No unit label because
+                        the scaled value isn't in µg/m³ — the AQI badge
+                        is the meaningful interpretation. */}
+                    <Text className="font-inter-bold text-[72px] leading-[88px] tracking-[-0.8px] text-foreground">
+                      {pm25.toFixed(3)}
+                    </Text>
                     <View
-                      className="size-[10px] rounded-full"
-                      style={{ backgroundColor: aqiColor.badge }}
-                    />
-                    <Text
-                      className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px]"
-                      style={{ color: aqiColor.text }}
+                      className="flex-row items-center gap-[4px] px-[10px] py-[4px] rounded-[25px]"
+                      style={{ backgroundColor: 'rgba(0,0,0,0.1)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.1)' }}
                     >
-                      {AQI_LABELS[aqiLevel]}
+                      <View
+                        className="size-[10px] rounded-full"
+                        style={{ backgroundColor: aqiColor.badge }}
+                      />
+                      <Text
+                        className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px]"
+                        style={{ color: aqiColor.text }}
+                      >
+                        {AQI_LABELS[aqiLevel]}
+                      </Text>
+                    </View>
+                    <Text className="font-inter-medium text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center">
+                      {aqiDescription}
                     </Text>
                   </View>
-
-                  {/* Description */}
-                  <Text className="font-inter-medium text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center">
-                    {aqiDescription}
-                  </Text>
-                </View>
+                ) : (
+                  <WaitingForReadingOrb />
+                )}
               </View>
 
               {/* Device Status — connection + PM10 secondary stat.
@@ -413,7 +519,19 @@ export default function Dashboard() {
                     // PM2.5 badge above. Single source of truth via
                     // AQI_COLORS so a future palette change updates
                     // everything in lockstep.
-                    valueColor={(AQI_COLORS[pm10Level] ?? AQI_COLORS.good).text}
+                    //
+                    // When there's no reading yet, use a neutral grey
+                    // instead of the default 'good' green — same
+                    // reasoning as the PM2.5 badge gating above
+                    // (`pm10Level` defaults to 'good' in the store
+                    // and would otherwise paint a misleading
+                    // "everything's fine" color while waiting for
+                    // the first sensor reading).
+                    valueColor={
+                      pm10 != null
+                        ? (AQI_COLORS[pm10Level] ?? AQI_COLORS.good).text
+                        : '#A4A7AE'
+                    }
                   />
                 </View>
               </View>
@@ -479,7 +597,10 @@ export default function Dashboard() {
                 SOS
               </Text>
               {/* Warning badge in the upper-right of the button — instantly
-                  legible "this isn't ready" signal even at a glance. */}
+                  legible "this isn't ready" signal even at a glance.
+                  Uses the same `ShieldAlert` icon as the SosSetupNudgeButton
+                  in the page header so the two affordances read as
+                  visually paired (same shape = same meaning). */}
               <View
                 className="absolute size-[32px] rounded-full items-center justify-center"
                 style={{
@@ -490,7 +611,7 @@ export default function Dashboard() {
                   borderColor: '#0A0A0A',
                 }}
               >
-                <AlertTriangle size={16} color="#252B37" />
+                <ShieldAlert size={16} color="#252B37" />
               </View>
             </Pressable>
           )}
