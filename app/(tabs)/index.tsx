@@ -104,7 +104,13 @@ function StatusBar({
   );
 }
 
-function NoDeviceEmptyState({ onConnect }: { onConnect: () => void }) {
+function NoDeviceEmptyState({
+  onConnect,
+  disabled,
+}: {
+  onConnect: () => void;
+  disabled?: boolean;
+}) {
   return (
     <View className="w-full items-center gap-[32px] mt-[40px]">
       {/* Icon orb */}
@@ -125,9 +131,14 @@ function NoDeviceEmptyState({ onConnect }: { onConnect: () => void }) {
         </Text>
       </View>
 
-      {/* Connect button */}
+      {/* Connect button. Disabled while the scanner sheet is already open so
+          spam-tapping can't queue multiple present() calls at the bottom
+          sheet layer (which jams gorhom's modal stack). No visual dim
+          because the open sheet covers this button anyway — `disabled`
+          alone is enough to block the taps. */}
       <Pressable
         onPress={onConnect}
+        disabled={disabled}
         className="flex-row items-center justify-center gap-[8px] bg-btn-primary rounded-[18px] px-[24px] py-[14px]"
       >
         <Bluetooth size={18} color="#252B37" />
@@ -297,7 +308,7 @@ export default function Dashboard() {
                 ) : null}
               </View>
               {!sosActive && !sosReadiness.isLoading && !sosReadiness.isReady ? (
-                <View className="mt-[4px]">
+                <View className="mt-[4px]" pointerEvents={notReadySheetOpen ? 'none' : 'auto'}>
                   <SosSetupNudgeButton onPress={handleNotReadyTap} />
                 </View>
               ) : null}
@@ -393,7 +404,10 @@ export default function Dashboard() {
             </View>
           ) : (
             // ─── Not connected: empty state ─────────────────────────
-            <NoDeviceEmptyState onConnect={() => setScannerOpen(true)} />
+            <NoDeviceEmptyState
+              onConnect={() => setScannerOpen(true)}
+              disabled={scannerOpen}
+            />
           )}
         </ScrollView>
 
@@ -434,6 +448,7 @@ export default function Dashboard() {
           ) : (
             <Pressable
               onPress={handleNotReadyTap}
+              disabled={notReadySheetOpen}
               className="size-[140px] rounded-full items-center justify-center"
               style={{
                 backgroundColor: 'rgba(255, 0, 0, 0.35)',
