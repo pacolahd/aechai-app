@@ -1,16 +1,15 @@
 import { View, Text, Pressable } from 'react-native';
-import { ShieldAlert, MapPin, Users, ArrowRight } from 'lucide-react-native';
+import { ShieldAlert, MapPin, MapPinOff, Users, ArrowRight } from 'lucide-react-native';
 
 interface Props {
-  missingLocation: boolean;
+  /** Permission denied (app not allowed to use location). */
+  missingPermission: boolean;
+  /** Location services (GPS) turned off at the OS level. */
+  locationServicesOff: boolean;
   missingGuardians: boolean;
-  onEnableLocation: () => void;
+  onEnablePermission: () => void;
+  onEnableServices: () => void;
   onAddGuardian: () => void;
-  /**
-   * `inline` (default) wraps everything in a bordered card with the title.
-   * `bare` skips the outer border so the card can be slotted into a parent
-   * (like a bottom sheet) that already has its own background and chrome.
-   */
   variant?: 'inline' | 'bare';
 }
 
@@ -29,21 +28,36 @@ interface Props {
  * actionable items wherever they hit them — no learning two different UIs.
  */
 export function SosSetupCard({
-  missingLocation,
+  missingPermission,
+  locationServicesOff,
   missingGuardians,
-  onEnableLocation,
+  onEnablePermission,
+  onEnableServices,
   onAddGuardian,
   variant = 'inline',
 }: Props) {
   const body = (
     <View className="gap-[16px]">
-      {missingLocation ? (
+      {/* Permission and services are separate issues with separate fixes:
+          - Permission denied → app settings (toggle the AeChai switch)
+          - Services off → system settings (toggle the master GPS switch)
+          Both can be true simultaneously. Show both rows if so. */}
+      {missingPermission ? (
         <SetupRow
           icon={MapPin}
           title="Allow location access"
-          body="AeChai shares your location with your guardians during emergencies."
-          ctaLabel="Enable location"
-          onPress={onEnableLocation}
+          body="AeChai needs permission to share your location with guardians during emergencies."
+          ctaLabel="Enable permission"
+          onPress={onEnablePermission}
+        />
+      ) : null}
+      {locationServicesOff ? (
+        <SetupRow
+          icon={MapPinOff}
+          title="Turn on location services"
+          body="Your phone's GPS is turned off. AeChai needs it to share your position during emergencies."
+          ctaLabel="Open location settings"
+          onPress={onEnableServices}
         />
       ) : null}
       {missingGuardians ? (

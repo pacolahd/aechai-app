@@ -267,7 +267,7 @@ export default function Dashboard() {
   const { isConnected, status } = useBluetooth();
   const { pm25, pm10, aqiLevel, pm10Level, aqiDescription, hasData, lastUpdated } = useDeviceData();
   const { dayName, monthDay } = useCurrentDate();
-  const { triggerSos, resolveAlert, isActive: sosActive, loading: sosLoading } = useSos();
+  const { triggerSos, resolveAlert, isActive: sosActive, loading: sosLoading, restoring: sosRestoring } = useSos();
   const sosReadiness = useSosReadiness();
   // Periodically persist live PM2.5 readings to Supabase aqi_readings.
   // Cadence + rationale lives in the hook itself. Mounted here so it
@@ -585,7 +585,12 @@ export default function Dashboard() {
           style={{ bottom: 100 }}
           pointerEvents="box-none"
         >
-          {sosActive ? (
+          {sosRestoring ? (
+            // Brief placeholder while reading SecureStore on mount.
+            // Prevents the SOS button from flashing before we know
+            // whether an active alert needs to be restored.
+            null
+          ) : sosActive ? (
             <HoldButton
               label="I'm fine"
               duration={2500}
@@ -650,13 +655,15 @@ export default function Dashboard() {
               </View>
             </Pressable>
           )}
-          <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[240px]">
-            {sosActive
-              ? 'Press and hold to confirm you are feeling fine'
-              : sosReadiness.isReady
-                ? 'Press and hold to send an emergency alert with your location to all guardians'
-                : 'Tap to finish setting up SOS'}
-          </Text>
+          {!sosRestoring && (
+            <Text className="font-inter text-[12px] leading-[16px] tracking-[-0.12px] text-foreground-muted text-center w-[240px]">
+              {sosActive
+                ? 'Press and hold to confirm you are feeling fine'
+                : sosReadiness.isReady
+                  ? 'Press and hold to send an emergency alert with your location to all guardians'
+                  : 'Tap to finish setting up SOS'}
+            </Text>
+          )}
         </View>
       </SafeAreaView>
 
@@ -673,9 +680,11 @@ export default function Dashboard() {
       <SosNotReadySheet
         isOpen={notReadySheetOpen}
         onClose={() => setNotReadySheetOpen(false)}
-        missingLocation={sosReadiness.missingLocation}
+        missingPermission={sosReadiness.missingPermission}
+        locationServicesOff={sosReadiness.locationServicesOff}
         missingGuardians={sosReadiness.missingGuardians}
-        onEnableLocation={sosReadiness.requestLocationPermission}
+        onEnablePermission={sosReadiness.requestLocationPermission}
+        onEnableServices={sosReadiness.openLocationSettings}
         onAddGuardian={handleAddGuardian}
       />
     </View>
