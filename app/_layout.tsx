@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { View, Alert } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -29,6 +29,7 @@ import { useAppStateFocusManager } from '@/hooks/useNetworkStatus';
 import { useAuthStore } from '@/stores/auth.store';
 import { supabase } from '@/lib/supabase';
 import { isAuthError, isNetworkError, safeErrorMessage } from '@/lib/errors';
+import { useUpdateChecker } from '@/hooks/useUpdateChecker';
 import '@/global.css';
 
 SplashScreen.preventAutoHideAsync();
@@ -95,6 +96,23 @@ export default function RootLayout() {
   // React Query focus manager — auto-refetch stale queries when app returns from background
   // Note: useNetworkStatus() is called by OfflineBanner — not needed here
   useAppStateFocusManager();
+
+  // EAS OTA update checker — shows a native Alert when a new JS bundle
+  // has been downloaded and is ready to apply. User taps "Restart" →
+  // app reloads with the new bundle. Only fires in production builds.
+  const { updateReady, restart } = useUpdateChecker();
+  useEffect(() => {
+    if (updateReady) {
+      Alert.alert(
+        'Update Available',
+        'A new version is ready. Restart now to get the latest improvements.',
+        [
+          { text: 'Later', style: 'cancel' },
+          { text: 'Restart', onPress: restart },
+        ],
+      );
+    }
+  }, [updateReady, restart]);
 
   useEffect(() => {
     const {
