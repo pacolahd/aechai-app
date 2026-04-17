@@ -279,6 +279,13 @@ export default function Dashboard() {
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
   const [notReadySheetOpen, setNotReadySheetOpen] = useState(false);
 
+  // Auto-close the "not ready" sheet once all issues are resolved
+  useEffect(() => {
+    if (sosReadiness.isReady && notReadySheetOpen) {
+      setNotReadySheetOpen(false);
+    }
+  }, [sosReadiness.isReady, notReadySheetOpen]);
+
   const aqiColor = AQI_COLORS[aqiLevel] ?? AQI_COLORS.good;
 
   // Real SOS handler — fetches the user's actual coordinates instead of the
