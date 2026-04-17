@@ -20,7 +20,7 @@
     ],
     "splash": {
       "image": "./assets/splash-icon.png",
-      "resizeMode": "cover",
+      "resizeMode": "contain",
       "backgroundColor": "#0A0A0A"
     },
     "ios": {
@@ -31,8 +31,7 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSBluetoothAlwaysUsageDescription": "AeChai needs Bluetooth to connect to your air quality monitor.",
         "NSBluetoothPeripheralUsageDescription": "AeChai needs Bluetooth to connect to your air quality monitor.",
-        "NSLocationWhenInUseUsageDescription": "AeChai uses your location to monitor local air quality and alert you when levels become unsafe.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "AeChai uses your location in the background to send air quality alerts to your guardians during emergencies."
+        "NSLocationWhenInUseUsageDescription": "AeChai uses your location to monitor local air quality and alert you when levels become unsafe."
       }
     },
     "android": {
@@ -54,8 +53,7 @@
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.BLUETOOTH_SCAN",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_BACKGROUND_LOCATION"
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
     "plugins": [
@@ -72,8 +70,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "AeChai uses your location to monitor local air quality and alert you when levels become unsafe.",
-          "locationAlwaysAndWhenInUsePermission": "AeChai uses your location in the background to send air quality alerts to your guardians during emergencies."
+          "locationWhenInUsePermission": "AeChai uses your location to monitor local air quality and alert you when levels become unsafe."
         }
       ],
       [
