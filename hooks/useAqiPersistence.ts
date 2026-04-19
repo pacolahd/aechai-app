@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useBluetoothStore } from '@/stores/bluetooth.store';
 import { useDeviceStore } from '@/stores/device.store';
 
-const PERSIST_INTERVAL_MS = 30_000;
+const PERSIST_INTERVAL_MS = 180_000; // 3 minutes
 
 /**
  * Periodic persistence of the live PM2.5 reading from the connected
@@ -14,20 +14,19 @@ const PERSIST_INTERVAL_MS = 30_000;
  * level — runs while the app is in the foreground AND the device is
  * connected AND we have at least one valid reading.
  *
- * Cadence: every 30 seconds. Reasoning:
+ * Cadence: every 3 minutes. Reasoning:
  *
  *   - The mobile RECEIVES live data from the device every ~1s (firmware
  *     loop with delay(1000)). Persisting at the same rate would store
  *     86,400 rows/day per active user — wasteful and overkill since
  *     PM2.5 doesn't usually change that fast in stable indoor air.
  *
- *   - 30s gives 2,880 rows/day (~3 MB at ~1KB/row), which is comfortable
+ *   - 3 min gives ~480 rows/day (~0.5 MB at ~1KB/row), very comfortable
  *     for Supabase free tier and gives the monitor-history charts plenty
- *     of resolution.
+ *     of resolution for trend visualization.
  *
- *   - 30s also keeps the SOS payload fresh: when a user triggers SOS,
- *     the most recent persisted reading is at most 30 seconds old, so
- *     `pm25_at_alert` reflects current conditions.
+ *   - The live dashboard still shows real-time BLE data regardless —
+ *     this interval only affects persisted history.
  *
  * The location fields are best-effort — if the user has location
  * permission granted, we attach the cached last-known position. If
