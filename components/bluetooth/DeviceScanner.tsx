@@ -7,10 +7,13 @@ import type { ScannedDevice } from '@/stores/bluetooth.store';
 interface DeviceScannerProps {
   onDeviceConnected?: () => void;
   /**
-   * Optional skip handler. When provided, a "Skip for now" link is rendered
-   * below the Scan Again button in the "no devices found" empty state. Used
-   * by the onboarding flow so users without a device can continue. NOT passed
-   * by the dashboard reconnect flow (no valid skip target).
+   * Optional skip handler. When provided, an "I'll do this later" link is
+   * rendered in the post-permission failure states (no devices found,
+   * Bluetooth off, permission denied, BLE unsupported) so onboarding users
+   * without a device can still proceed. NOT passed by the dashboard
+   * reconnect flow (no valid skip target there). Skip is intentionally
+   * NOT shown pre-permission — App Store 5.1.1(iv) requires the OS
+   * Bluetooth dialog to always be presented from the upstream screen.
    */
   onSkip?: () => void;
   /**
@@ -69,6 +72,10 @@ export function DeviceScanner({ onDeviceConnected, onSkip, hideStatusToggle }: D
   };
 
   // ─── Bluetooth Off / Unauthorized ───────────────────────────────
+  // Both states are POST-permission: the OS Bluetooth dialog has already
+  // run by the time we render here. Surfacing a "I'll do this later" link
+  // is therefore App Store 5.1.1(iv)-compliant — it's a post-permission
+  // skip, not a pre-permission bypass.
   if (adapterState === 'off' || adapterState === 'unauthorized') {
     return (
       <View className="flex-1 items-center justify-center px-[24px]">
@@ -91,6 +98,16 @@ export function DeviceScanner({ onDeviceConnected, onSkip, hideStatusToggle }: D
             {adapterState === 'off' ? 'Open Settings' : 'Grant Permission'}
           </Text>
         </Pressable>
+        {onSkip && (
+          <Pressable
+            onPress={onSkip}
+            className="mt-[12px] h-[48px] items-center justify-center rounded-[18px] px-[32px]"
+          >
+            <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+              I'll do this later
+            </Text>
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -106,6 +123,16 @@ export function DeviceScanner({ onDeviceConnected, onSkip, hideStatusToggle }: D
         <Text className="font-inter text-[14px] leading-[20px] text-foreground-muted mt-[8px] text-center">
           This device does not support Bluetooth Low Energy, which is required to connect.
         </Text>
+        {onSkip && (
+          <Pressable
+            onPress={onSkip}
+            className="mt-[24px] h-[48px] items-center justify-center rounded-[18px] px-[32px]"
+          >
+            <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
+              Continue without device
+            </Text>
+          </Pressable>
+        )}
       </View>
     );
   }

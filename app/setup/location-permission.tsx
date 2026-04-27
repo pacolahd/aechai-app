@@ -1,10 +1,9 @@
-import { useState, useRef, useEffect } from 'react';
-import { View, Text, Platform } from 'react-native';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { View, Text, Platform, Linking, Pressable, AppState } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MapView from 'react-native-maps';
 import * as Location from 'expo-location';
-import Toast from 'react-native-toast-message';
 import { MapPin } from 'lucide-react-native';
 
 import { BackButton } from '@/components/ui/BackButton';
@@ -38,9 +37,17 @@ export default function SetupLocationPermission() {
   const { setLocationAllowed } = useOnboardingStore();
   const [requesting, setRequesting] = useState(false);
   const [permissionGranted, setPermissionGranted] = useState(false);
+  const [permissionDenied, setPermissionDenied] = useState(false);
   const [address, setAddress] = useState<string | null>(null);
   const mapRef = useRef<MapView>(null);
   const mounted = useRef(true);
+
+  // Refs mirror the latest values so the AppState listener (set up once
+  // with empty deps) always reads current state without stale closures.
+  const permissionDeniedRef = useRef(permissionDenied);
+  const permissionGrantedRef = useRef(permissionGranted);
+  useEffect(() => { permissionDeniedRef.current = permissionDenied; }, [permissionDenied]);
+  useEffect(() => { permissionGrantedRef.current = permissionGranted; }, [permissionGranted]);
 
   useEffect(() => {
     return () => {
@@ -52,88 +59,92 @@ export default function SetupLocationPermission() {
     if (mounted.current) router.push('/setup/review');
   };
 
-  const handleAllow = async () => {
+  // After permission is granted, fetch position + reverse-geocode and
+  // transition the screen to the success state. Extracted so the AppState
+  // listener (post-Settings round trip) can reach the same end state as
+  // tapping the in-screen Continue.
+  const proceedAsGranted = useCallback(async () => {
+    let position: Location.LocationObject;
+    try {
+      position = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), 8000),
+        ),
+      ]);
+    } catch {
+      // GPS timed out — still mark as granted, show map at default region
+      if (!mounted.current) return;
+      setPermissionGranted(true);
+      setAddress('Location enabled');
+      setLocationAllowed(true, 'Location enabled');
+      setRequesting(false);
+      return;
+    }
+
+    if (!mounted.current) return;
+
+    const { latitude, longitude } = position.coords;
+
+    mapRef.current?.animateToRegion(
+      {
+        latitude,
+        longitude,
+        latitudeDelta: 0.008,
+        longitudeDelta: 0.008,
+      },
+      1200,
+    );
+
+    setPermissionGranted(true);
+
+    let resolvedAddress = 'Your current location';
+    try {
+      const results = await Location.reverseGeocodeAsync({ latitude, longitude });
+      if (!mounted.current) return;
+      const place = results[0];
+      if (place) {
+        const parts = [place.name, place.city || place.subregion, place.country].filter(
+          Boolean,
+        );
+        const dedup: string[] = [];
+        for (const p of parts) {
+          if (!dedup.includes(p as string)) dedup.push(p as string);
+        }
+        resolvedAddress = dedup.slice(0, 2).join(', ') || 'Your current location';
+      }
+    } catch {
+      // fall back to default
+    }
+
+    setAddress(resolvedAddress);
+    setLocationAllowed(true, resolvedAddress);
+    setRequesting(false);
+  }, [setLocationAllowed]);
+
+  // "Continue" triggers the OS permission dialog. App Store Guideline
+  // 5.1.1(iv) requires the user always proceed to the OS request — no
+  // "Skip for now" can short-circuit that. After denial we surface an
+  // "Open Settings" affordance + a Continue button so the user can still
+  // finish onboarding without location.
+  const handleContinue = async () => {
     setRequesting(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (!mounted.current) return;
 
-      const granted = status === 'granted';
-      setLocationAllowed(granted);
-
-      if (!granted) {
-        Toast.show({
-          type: 'info',
-          text1: 'Location not granted',
-          text2: 'You can enable it later in Settings.',
-        });
+      if (status !== 'granted') {
+        // User denied (in dialog) or iOS auto-rejected (previously denied).
+        // Surface "Open Settings" + "Continue" so they can recover.
+        setLocationAllowed(false);
+        setPermissionDenied(true);
         setRequesting(false);
         return;
       }
 
-      // Get position with timeout so a stuck GPS doesn't hang the screen
-      let position: Location.LocationObject;
-      try {
-        position = await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('timeout')), 8000),
-          ),
-        ]);
-      } catch {
-        // GPS timed out — still mark as granted, show map at default region
-        if (!mounted.current) return;
-        setPermissionGranted(true);
-        setAddress('Location enabled');
-        setLocationAllowed(true, 'Location enabled');
-        setRequesting(false);
-        return;
-      }
-
-      if (!mounted.current) return;
-
-      const { latitude, longitude } = position.coords;
-
-      // Animate map zoom to user's actual location
-      mapRef.current?.animateToRegion(
-        {
-          latitude,
-          longitude,
-          latitudeDelta: 0.008,
-          longitudeDelta: 0.008,
-        },
-        1200,
-      );
-
-      setPermissionGranted(true);
-
-      // Reverse-geocode for a pretty address label. This is best-effort.
-      let resolvedAddress = 'Your current location';
-      try {
-        const results = await Location.reverseGeocodeAsync({ latitude, longitude });
-        if (!mounted.current) return;
-        const place = results[0];
-        if (place) {
-          // Build a sensible label: prefer "neighbourhood, city" or fall back to country
-          const parts = [place.name, place.city || place.subregion, place.country].filter(
-            Boolean,
-          );
-          // De-dup consecutive identical parts (e.g. when name === city)
-          const dedup: string[] = [];
-          for (const p of parts) {
-            if (!dedup.includes(p as string)) dedup.push(p as string);
-          }
-          resolvedAddress = dedup.slice(0, 2).join(', ') || 'Your current location';
-        }
-      } catch {
-        // fall back to default
-      }
-
-      setAddress(resolvedAddress);
-      // Persist the address to onboarding store so the review screen can show it.
-      setLocationAllowed(true, resolvedAddress);
-
-      setRequesting(false);
+      setLocationAllowed(true);
+      setPermissionDenied(false);
+      await proceedAsGranted();
     } catch {
       if (!mounted.current) return;
       setLocationAllowed(false);
@@ -141,9 +152,40 @@ export default function SetupLocationPermission() {
     }
   };
 
-  const handleSkip = () => {
-    setLocationAllowed(false);
-    goToReview();
+  // Re-check permission when the app returns from background. If the user
+  // granted permission via Settings (after we showed them the "Open Settings"
+  // link in the denied state), transition to the granted state automatically
+  // instead of leaving them with a stale "Location is turned off" screen.
+  // We use getForegroundPermissionsAsync (status check, no prompt) so we
+  // never re-show the OS dialog here.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', async (nextState) => {
+      if (nextState !== 'active') return;
+      if (!mounted.current) return;
+      // Only act when we're sitting in the denied state — don't disturb
+      // a user who's already on the success screen or hasn't asked yet.
+      if (!permissionDeniedRef.current) return;
+      if (permissionGrantedRef.current) return;
+
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (!mounted.current) return;
+        if (status !== 'granted') return;
+
+        setPermissionDenied(false);
+        setLocationAllowed(true);
+        setRequesting(true);
+        await proceedAsGranted();
+      } catch {
+        // Status check failed — leave state as-is; user can still tap
+        // Continue or Open Settings manually.
+      }
+    });
+    return () => subscription.remove();
+  }, [proceedAsGranted, setLocationAllowed]);
+
+  const handleOpenSettings = () => {
+    Linking.openSettings();
   };
 
   return (
@@ -180,7 +222,7 @@ export default function SetupLocationPermission() {
             </View>
           </View>
 
-          {/* Text — switches between "request access" and "location confirmed" */}
+          {/* Text — three states: pre-request, granted+address, denied */}
           {permissionGranted && address ? (
             <View className="gap-[12px] mt-[24px] items-center">
               <View className="flex-row items-center gap-[6px]">
@@ -196,6 +238,15 @@ export default function SetupLocationPermission() {
                 We'll use this to monitor air quality around you.
               </Text>
             </View>
+          ) : permissionDenied ? (
+            <View className="gap-[12px] mt-[24px]">
+              <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground text-center">
+                Location is turned off
+              </Text>
+              <Text className="font-inter text-[16px] leading-[22px] tracking-[-0.18px] text-foreground-muted text-center">
+                AeChai needs location access to monitor air quality around you and to attach your position to SOS alerts. You can enable it in Settings, or continue without it.
+              </Text>
+            </View>
           ) : (
             <View className="gap-[12px] mt-[24px]">
               <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground text-center">
@@ -208,20 +259,25 @@ export default function SetupLocationPermission() {
           )}
         </View>
 
-        {/* Buttons — Allow + Skip BEFORE permission, single Continue AFTER */}
-        <View className="items-center gap-[16px] pb-[40px]">
+        {/* CTA — Continue is the only pre-permission action (Apple 5.1.1(iv)).
+            Post-permission states surface Settings + Continue when denied. */}
+        <View className="items-center gap-[12px] pb-[40px]">
           {permissionGranted ? (
             <Button title="Continue" onPress={goToReview} />
-          ) : (
+          ) : permissionDenied ? (
             <>
-              <Button title="Allow location" onPress={handleAllow} loading={requesting} />
-              <Button
-                title="Skip for now"
-                variant="secondary"
-                onPress={handleSkip}
-                disabled={requesting}
-              />
+              <Button title="Continue" onPress={goToReview} />
+              <Pressable
+                onPress={handleOpenSettings}
+                className="h-[48px] items-center justify-center rounded-[18px] px-[32px]"
+              >
+                <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-btn-primary">
+                  Open Settings
+                </Text>
+              </Pressable>
             </>
+          ) : (
+            <Button title="Continue" onPress={handleContinue} loading={requesting} />
           )}
         </View>
       </SafeAreaView>

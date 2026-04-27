@@ -1,5 +1,6 @@
-import { View, Text, ScrollView, Pressable, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useEffect } from 'react';
+import { View, Text, ScrollView, Image, BackHandler } from 'react-native';
+import { useRouter, useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bluetooth } from 'lucide-react-native';
 
@@ -35,15 +36,45 @@ const STEPS: Step[] = [
 
 export default function SetupConnectDevice() {
   const router = useRouter();
+  const navigation = useNavigation();
 
-  const handleConnect = () => {
+  // Whether there's a previous screen WITHIN the setup stack to go back to.
+  // - For Apple/Google users, /index.tsx redirects directly here so the setup
+  //   stack starts at this screen (routes.length === 1) — back would pop into
+  //   /(auth)/onboarding which is wrong for an authenticated user.
+  // - For email users coming via /setup/name, the stack is [name, connect-device]
+  //   and back returns them to the name step (correct).
+  // - For users editing from /setup/review, the stack is [..., review, connect-device]
+  //   and back returns them to review (correct).
+  // We use `routes.length > 1` over `canGoBack()` because the latter returns
+  // true for any parent navigator history (e.g. /(auth)/onboarding), which is
+  // exactly the back destination we want to suppress.
+  const hasInternalBack = (navigation.getState()?.routes?.length ?? 0) > 1;
+
+  // Disable the iOS swipe-back gesture when there's no internal back target,
+  // for the same reason as hiding the BackButton — otherwise the user could
+  // swipe-right and slip out of the setup stack into /(auth)/onboarding.
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: hasInternalBack });
+  }, [navigation, hasInternalBack]);
+
+  // Same protection for Android's hardware back button: when there's no
+  // valid back target, intercept and no-op rather than letting RN pop the
+  // setup stack into /(auth)/onboarding.
+  useEffect(() => {
+    if (hasInternalBack) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [hasInternalBack]);
+
+  // "Continue" advances to scan-devices, where the OS Bluetooth permission
+  // dialog is triggered. App Store Guideline 5.1.1(iv) requires that the
+  // user always proceed to the OS permission request from this screen — no
+  // "skip" button can short-circuit that. Users who don't have a device
+  // yet can skip from the *post-permission* "no devices found" state in
+  // the device scanner.
+  const handleContinue = () => {
     router.push('/setup/scan-devices');
-  };
-
-  const handleSkip = () => {
-    // User doesn't have the device yet — they can pair from the dashboard later.
-    // Onboarding store's deviceConnected stays false, review screen handles it.
-    router.push('/setup/location-permission');
   };
 
   return (
@@ -66,10 +97,12 @@ export default function SetupConnectDevice() {
       </SetupHero>
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
-        {/* Fixed top — back button + progress bar. Stays put when content scrolls. */}
+        {/* Fixed top — back button + progress bar. Stays put when content scrolls.
+            Back button is hidden when this screen is the first entry in the
+            setup stack (Apple/Google users who skipped the name step). */}
         <View className="px-[24px] pt-[18px]">
           <View className="flex-row items-center gap-[8px]">
-            <BackButton />
+            {hasInternalBack ? <BackButton /> : null}
             <View className="flex-1">
               <ProgressBar progress={2 / 5} />
             </View>
@@ -131,16 +164,8 @@ export default function SetupConnectDevice() {
         </ScrollView>
 
         {/* CTA */}
-        <View className="items-center pb-[40px] pt-[16px] gap-[12px]">
-          <Button title="Connect" onPress={handleConnect} />
-          <Pressable
-            onPress={handleSkip}
-            className="h-[48px] items-center justify-center rounded-[18px] px-[32px]"
-          >
-            <Text className="font-inter-medium text-[14px] leading-[20px] tracking-[-0.16px] text-foreground-muted">
-              I'll do this later
-            </Text>
-          </Pressable>
+        <View className="items-center pb-[40px] pt-[16px]">
+          <Button title="Continue" onPress={handleContinue} />
         </View>
       </SafeAreaView>
     </View>

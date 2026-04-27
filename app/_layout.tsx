@@ -27,6 +27,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useAppStateFocusManager } from '@/hooks/useNetworkStatus';
 import { useAuthStore } from '@/stores/auth.store';
+import { useOnboardingStore } from '@/stores/onboarding.store';
 import { supabase } from '@/lib/supabase';
 import { isAuthError, isNetworkError, safeErrorMessage } from '@/lib/errors';
 import { useUpdateChecker } from '@/hooks/useUpdateChecker';
@@ -120,9 +121,13 @@ export default function RootLayout() {
     } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
 
-      // Clear React Query cache on sign-out to prevent stale data for next user
+      // Clear per-user state on sign-out so the next user (e.g. shared
+      // device) doesn't see stale data. Onboarding store can be populated
+      // by Apple sign-in's name pre-fill even before the user completes
+      // onboarding, so reset it alongside the React Query cache.
       if (event === 'SIGNED_OUT') {
         queryClient.clear();
+        useOnboardingStore.getState().reset();
       }
     });
 
