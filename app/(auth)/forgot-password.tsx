@@ -35,7 +35,7 @@ export default function ForgotPassword() {
         className="flex-1"
       >
         <Pressable className="flex-1" onPress={Keyboard.dismiss}>
-          <View className="flex-1 px-[24px]">
+          <View className="flex-1 px-[24px] md:max-w-[480px] md:self-center md:w-full">
             {/* Back button */}
             <View className="pt-[26px] pb-[24px]">
               <BackButton />

@@ -399,8 +399,12 @@ export default function Dashboard() {
       />
 
       <SafeAreaView className="flex-1" edges={['top']}>
+        {/* iPad: cap the scrollable content area so the dashboard reads as a
+            centered card rather than stretching edge-to-edge. The absolute
+            SOS button below stays full-width because it lives in the
+            SafeAreaView, not inside the ScrollView. */}
         <ScrollView
-          className="flex-1"
+          className="flex-1 md:max-w-[640px] md:self-center md:w-full"
           contentContainerClassName="px-[24px] pb-[280px]"
           showsVerticalScrollIndicator={false}
         >

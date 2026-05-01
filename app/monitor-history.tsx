@@ -171,7 +171,7 @@ export default function MonitorHistory() {
 
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={['top', 'bottom']}>
-      <View className="flex-1 px-[24px]">
+      <View className="flex-1 px-[24px] md:max-w-[640px] md:self-center md:w-full">
         {/* Header */}
         <View className="flex-row items-center pt-[8px] pb-[16px]">
           <BackButton />

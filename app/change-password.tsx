@@ -49,7 +49,7 @@ export default function ChangePassword() {
         className="flex-1"
       >
         <Pressable className="flex-1" onPress={Keyboard.dismiss}>
-          <View className="flex-1 px-[24px]">
+          <View className="flex-1 px-[24px] md:max-w-[480px] md:self-center md:w-full">
             {/* Header */}
             <View className="flex-row items-center pt-[8px] pb-[16px]">
               <BackButton />

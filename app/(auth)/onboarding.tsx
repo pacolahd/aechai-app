@@ -15,7 +15,9 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const IMAGE_WIDTH = SCREEN_WIDTH * 0.8;
+// Cap the carousel illustration so it doesn't render at 670pt+ on iPad
+// (which is what `SCREEN_WIDTH * 0.8` produces on an 11-inch iPad).
+const IMAGE_WIDTH = Math.min(SCREEN_WIDTH * 0.8, 360);
 
 interface Slide {
   id: string;
@@ -85,8 +87,9 @@ function PaginationDots({ activeIndex }: { activeIndex: number }) {
 function SlideItem({ item }: { item: Slide }) {
   return (
     <View style={{ width: SCREEN_WIDTH }} className="flex-1 items-center">
-      {/* Heading — at the top */}
-      <View className="px-[24px] mt-[16px]">
+      {/* Heading — at the top. md:w-full forces the container to take the
+          slide's full width so md:max-w can cap and wrap the text on iPad. */}
+      <View className="px-[24px] mt-[16px] md:w-full md:max-w-[480px]">
         <Text className="font-inter-medium text-[32px] leading-[38px] tracking-[-0.2px] text-white text-center">
           {item.headingBefore}
           <Text className="text-btn-primary">{item.headingAccent}</Text>
@@ -156,7 +159,7 @@ export default function Onboarding() {
         {/* Fixed bottom section — dots + body text + buttons.
             These don't scroll with the carousel. The body text
             updates based on activeIndex to match the visible slide. */}
-        <View className="px-[24px] pb-[20px]">
+        <View className="px-[24px] pb-[20px] md:max-w-[480px] md:self-center md:w-full">
           {/* Dots */}
           <View className="items-center mb-[16px]">
             <PaginationDots activeIndex={activeIndex} />

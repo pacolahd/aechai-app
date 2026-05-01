@@ -100,7 +100,7 @@ export default function SetupConnectDevice() {
         {/* Fixed top — back button + progress bar. Stays put when content scrolls.
             Back button is hidden when this screen is the first entry in the
             setup stack (Apple/Google users who skipped the name step). */}
-        <View className="px-[24px] pt-[18px]">
+        <View className="px-[24px] pt-[18px] md:max-w-[480px] md:self-center md:w-full">
           <View className="flex-row items-center gap-[8px]">
             {hasInternalBack ? <BackButton /> : null}
             <View className="flex-1">
@@ -114,8 +114,8 @@ export default function SetupConnectDevice() {
               we leave room here so the content card starts below it) */}
           <View className="h-[280px]" />
 
-          {/* Content card */}
-          <View className="px-[24px]">
+          {/* iPad: cap content width to match the constrained header above. */}
+          <View className="px-[24px] md:max-w-[480px] md:self-center md:w-full">
             {/* Header */}
             <View className="gap-[12px] mb-[24px]">
               <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground">

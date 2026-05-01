@@ -110,7 +110,7 @@ export default function Profile() {
 
       <SafeAreaView className="flex-1" edges={['top']}>
         <ScrollView
-          className="flex-1"
+          className="flex-1 md:max-w-[640px] md:self-center md:w-full"
           contentContainerClassName="px-[24px] pb-[120px]"
           showsVerticalScrollIndicator={false}
         >

@@ -37,7 +37,7 @@ export default function SetupScanDevices() {
   return (
     <View className="flex-1 bg-surface">
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
-        <View className="flex-1 px-[24px]">
+        <View className="flex-1 px-[24px] md:max-w-[480px] md:self-center md:w-full">
           {/* Back button + Progress bar */}
           <View className="flex-row items-center gap-[8px] pt-[18px] mb-[24px]">
             <BackButton />

@@ -46,7 +46,7 @@ export default function SetupName() {
           className="flex-1"
         >
           <Pressable className="flex-1" onPress={Keyboard.dismiss}>
-            <View className="flex-1 px-[24px]">
+            <View className="flex-1 px-[24px] md:max-w-[480px] md:self-center md:w-full">
               {/* Progress bar (no back — name is the first onboarding step) */}
               <View className="pt-[18px]">
                 <ProgressBar progress={1 / 5} />

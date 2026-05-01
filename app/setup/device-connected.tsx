@@ -30,7 +30,7 @@ export default function SetupDeviceConnected() {
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
         {/* Top — progress bar + header on top of the hero */}
-        <View className="px-[24px]">
+        <View className="px-[24px] md:max-w-[480px] md:self-center md:w-full">
           <View className="flex-row items-center gap-[8px] pt-[18px]">
             <BackButton />
             <View className="flex-1">

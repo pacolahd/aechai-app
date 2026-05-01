@@ -63,6 +63,9 @@ export default function Login() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            {/* iPad: cap content width so the form doesn't span the full
+                tablet width. Phone (<md) keeps w-full edge-to-edge. */}
+            <View className="w-full items-center md:max-w-[480px]">
             {/* Logo */}
             <Image
               source={require('@/assets/images/logo.png')}
@@ -187,6 +190,7 @@ export default function Login() {
                   <Text className="text-btn-primary">Sign up</Text>
                 </Text>
               </Pressable>
+            </View>
             </View>
           </ScrollView>
         </Pressable>

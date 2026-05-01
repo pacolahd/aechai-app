@@ -67,7 +67,7 @@ export default function VerifyEmail() {
           <BackButton />
         </View>
         <View className="flex-1 items-center justify-start px-[24px] pt-10">
-          <View className="w-full items-center gap-[32px]">
+          <View className="w-full items-center gap-[32px] md:max-w-[480px]">
             {/* Envelope illustration + text */}
             <View className="items-center gap-[18px]">
               <Image

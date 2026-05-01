@@ -69,7 +69,7 @@ export default function DeleteAccount() {
       />
 
       <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
-        <View className="flex-1 px-[24px]">
+        <View className="flex-1 px-[24px] md:max-w-[480px] md:self-center md:w-full">
           {/* Back button */}
           <View className="pt-[8px] pb-[16px]">
             <BackButton />
@@ -90,7 +90,7 @@ export default function DeleteAccount() {
         </View>
 
         {/* Buttons — side by side */}
-        <View className="flex-row gap-[8px] px-[24px] pb-[40px]">
+        <View className="flex-row gap-[8px] px-[24px] pb-[40px] md:max-w-[480px] md:self-center md:w-full">
           <View className="flex-1">
             <Button title="Cancel" variant="cancel" onPress={() => router.back()} fullWidth />
           </View>

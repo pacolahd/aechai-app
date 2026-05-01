@@ -51,7 +51,7 @@ function GuardianRow({
 
 function EmptyState({ onAdd }: { onAdd: () => void }) {
   return (
-    <View className="flex-1 items-center justify-center px-[24px]">
+    <View className="flex-1 items-center justify-center px-[24px] md:max-w-[480px] md:self-center md:w-full">
       <View className="items-center gap-[16px]">
         <Image
           source={require('@/assets/images/contact-empty.png')}
@@ -126,7 +126,7 @@ export default function Guardians() {
 
       <SafeAreaView className="flex-1" edges={['top']}>
         {/* Header */}
-        <View className="flex-row items-center justify-between px-[24px] pt-[24px] pb-[16px]">
+        <View className="flex-row items-center justify-between px-[24px] pt-[24px] pb-[16px] md:max-w-[640px] md:self-center md:w-full">
           <Text className="font-inter-medium text-[20px] leading-[24px] text-foreground">
             Guardians
           </Text>
@@ -147,7 +147,7 @@ export default function Guardians() {
           <EmptyState onAdd={openAdd} />
         ) : (
           <ScrollView
-            className="flex-1"
+            className="flex-1 md:max-w-[640px] md:self-center md:w-full"
             contentContainerClassName="px-[24px] pb-[120px]"
             showsVerticalScrollIndicator={false}
           >
